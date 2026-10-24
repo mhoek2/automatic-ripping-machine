@@ -68,7 +68,8 @@ class ARMInfo:
         """Get full hash of current git commit"""
         try:
             self.git_hash = subprocess.check_output(['git', 'rev-parse', 'HEAD'],
-                                            cwd=cfg.arm_config['INSTALLPATH']).decode('ascii').strip()
+                                            cwd=cfg.arm_config['INSTALLPATH'], 
+                                            stderr=subprocess.DEVNULL).decode('ascii').strip()
             # Trunkate to seven characters (aligns with the github commit values reported)
             self.git_hash = self.git_hash[:7]  
         except subprocess.CalledProcessError as e:
