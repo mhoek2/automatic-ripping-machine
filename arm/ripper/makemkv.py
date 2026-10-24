@@ -942,8 +942,10 @@ def process_manual_tracks(job, rawpath):
         raise utils.RipperException("Manual mode: Timed out waiting for user input")
 
 def process_main_feature(job, rawpath):
-    logging.info("Trying to find mainfeature (sorting by chapters desc, filesize desc, track_number asc)")
-    track = Track.query.filter_by(job_id=job.job_id).order_by(Track.chapters.desc(), Track.filesize.desc(), Track.track_number.asc()).first()
+    # Filesize first: extras can have more chapters than the film (#1832)
+    logging.info("Trying to find mainfeature (sorting by filesize desc, chapters desc, track_number asc)")
+    track = Track.query.filter_by(job_id=job.job_id).order_by(
+        Track.filesize.desc(), Track.chapters.desc(), Track.track_number.asc()).first()
 
     if track is None:
         logging.warning("No tracks found for job #%s; skipping mainfeature rip.", job.job_id,)
