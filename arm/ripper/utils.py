@@ -35,7 +35,14 @@ NOTIFY_TITLE = "ARM notification"
 
 class RipperException(Exception):
     pass
+class DriveEmptyException(RipperException):
+    """
+    The drive has no disc (tray open or empty), so there is nothing to rip.
 
+    Opening or ejecting a tray also fires the udev "change" event that starts
+    ARM, so this is a normal exit, not an error.
+    """
+    
 def get_server_url(job=False):
     base_url = cfg.arm_config.get("UI_BASE_URL", "").strip()
     if base_url:
