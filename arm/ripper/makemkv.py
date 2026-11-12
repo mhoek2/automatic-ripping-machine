@@ -721,11 +721,15 @@ def makemkv(job):
         db.session.refresh(job)
         # If job.drive is still None after refresh, log warning with available info
         if job.drive is None:
+            # Everything below reads job.drive.mdisc, so stop with a clear error
+            # instead of an AttributeError on None.
             if disc_index is not None:
-                logging.warning(f"job.drive is None but found disc index {disc_index} for {job.devpath}")
+                message = (f"Drive {job.devpath} (MakeMKV disc index {disc_index}) "
+                           f"is not linked to job {job.job_id}")
             else:
-                logging.error(f"Could not find drive for {job.devpath}")
-                raise ValueError(f"No drive found for device {job.devpath}")
+                message = f"No drive found for device {job.devpath}"
+            logging.error(message)
+            raise ValueError(message)
     logging.info(f"MakeMKV disc number: {job.drive.mdisc:d}")
     # get filesystem in order
     rawpath = setup_rawpath(job, os.path.join(str(job.config.RAW_PATH), str(job.title)))
@@ -949,6 +953,7 @@ def process_main_feature(job, rawpath):
 
     if track is None:
         logging.warning("No tracks found for job #%s; skipping mainfeature rip.", job.job_id,)
+        raise utils.RipperException("MakeMKV found no titles to rip (MAINFEATURE is enabled)")
     else:
         logging.info( f"Processing track #{track.track_number} as mainfeature. "f"Length is {track.length}s")
         process_single_track(job, track, rawpath)
