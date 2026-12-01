@@ -297,40 +297,7 @@ class Feeder:
 
         time.sleep(duration)
 
-    def __finish_job(self, final_outcome):
-        if final_outcome == JobState.SUCCESS.value:
-            self.job.status = JobState.SUCCESS.value
-            self.job.stage = "Job completed successfully"
-            self.job.ejected = True
-            self.drive.tray = CDS.DISC_OK
-
-            # time - logic: arm/ripper/main.py
-            self.job.stop_time = datetime.now()
-            if self.job.start_time:
-                job_length = self.job.stop_time - self.job.start_time
-                minutes, seconds = divmod(job_length.seconds + job_length.days * 86400, 60)
-                hours, minutes = divmod(minutes, 60)
-                self.job.job_length = f'{hours:d}:{minutes:02d}:{seconds:02d}'
-            else:
-                self.job.job_length = "0:00:00"
-
-            self._job_notificaton(self.job, f"{self.job.title} {constants.PROCESS_COMPLETE}")
-
-        # failure
-        else:
-            self.job.status = JobState.FAILURE.value
-            self.job.stage = "Job failed"
-            self.job.errors = "Mock simulation failure"
-            self.drive.tray = CDS.DISC_ERROR
-            self._job_notificaton(self.job,
-                            f" {self.job.title} processing completed with errors. "
-                            f"Title(s) {self.job.errors} failed to complete. "
-                )
-            
-        self.drive.job_id_previous = self.job.job_id
-        self.drive.job_id_current = None
-        db.session.commit()
-
+    # setup
     def make_drive(self, drive_mount_id):
         drive = SystemDrives()
         drive.serial_id = f"MOCK-MATSHITA-SR{drive_mount_id}"
@@ -497,25 +464,50 @@ class Feeder:
         logging.info(f"Drive: {self.drive.mount} (tray: {self.drive.tray.name})")
         logging.info(f"Logfile: {self.log_path}")
 
+    # simulate
+    def __finish_simulation_success( self ):
+        self.job.status = JobState.SUCCESS.value
+        self.job.stage = "Job completed successfully"
+        self.job.ejected = True
+        self.drive.tray = CDS.DISC_OK
+
+        self._job_notificaton(self.job, f"{self.job.title} {constants.PROCESS_COMPLETE}")
+
+        db.session.commit()
+
+    def __finish_simulation_failure( self ):
+        self.job.status = JobState.FAILURE.value
+        self.job.stage = "Job failed"
+        self.job.errors = "Mock simulation failure"
+        self.drive.tray = CDS.DISC_ERROR
+
+        self._job_notificaton(self.job,
+                        f" {self.job.title} processing completed with errors. "
+                        f"Title(s) {self.job.errors} failed to complete. "
+            )
+
+        db.session.commit()
+
+    def __finish_simulation(self, final_outcome):
+        if final_outcome == JobState.SUCCESS.value:
+            self.__finish_simulation_success()
+
+        elif final_outcome == JobState.FAILURE.value:
+            self.__finish_simulation_failure()
+
+        self.drive.release_current_job()
+        db.session.commit()
+
     def run_simulation(self, total_duration_seconds: int, final_outcome: str = JobState.SUCCESS.value, target_state: str = None):
         drive = SystemDrives.query.filter_by(
             mount=self.drive_mount
         ).first()
 
         if not drive or not drive.job_id_current:
-            logging.info("No active job found in the mock drive. Run your feeder populate script first!")
-            return
+            logging.critical("No active job found in the mock drive. Run your feeder populate script first!")
 
         # fetch job from drive
         self.drive = drive
-        self.job = db.session.get(Job, self.drive.job_id_current)
-    
-        if not self.job:
-            logging.info(f"Job ID {self.drive.job_id_current} not found.")
-            return
-        
-        self.config = Config.query.filter_by(job_id=self.job.job_id).first()
-
 
         logging.info(f"[{datetime.now().strftime('%H:%M:%S')}] Starting simulation for: {self.job.title} [{total_duration_seconds}s total duration]")
         
@@ -537,14 +529,9 @@ class Feeder:
             if target_state == stage["state"]:
                 logging.info(f"Simulation stopped at requested state: {stage['state']}")
                 return
-        
-        finished_time = datetime.now()
-        self.job.stop_time = finished_time
-        self.job.job_length = str(finished_time - self.job.start_time)
-        
-        self.__finish_job(final_outcome)
 
-        logging.info(f"[{datetime.now().strftime('%H:%M:%S')}] Simulation finished with status: {self.job.status}")
+        # only finishes when all SIMULATION_STAGES pass
+        self.__finish_simulation(final_outcome)
 
     def run( self ):
           with app.app_context():
@@ -561,7 +548,40 @@ class Feeder:
             final_outcome           = JobState.FAILURE.value if self.command == "fail" else JobState.SUCCESS.value
             stop_state              = None if self.command in ("success", "completed", "fail") else target_state
 
-            self.run_simulation(30, final_outcome, stop_state)   
+            # sanity checks for job
+            self.job = db.session.get(Job, self.drive.job_id_current)
+            if not self.job:
+                logging.info(f"Job ID {self.drive.job_id_current} not found.")
+                return
+            
+            self.config = Config.query.filter_by(job_id=self.job.job_id).first()
+    
+            try:
+                self.run_simulation(30, final_outcome, stop_state)   
+
+            except Exception as error:
+                logging.critical("A fatal error has occurred and ARM is exiting.")
+
+                print_stacktrace = (
+                    logging.getLogger().getEffectiveLevel() == logging.DEBUG
+                    or not isinstance(error, utils.RipperException)
+                )
+                logging.critical(error, exc_info=(error if print_stacktrace else None),)
+            
+            finally:  
+                # time - logic: arm/ripper/main.py
+                if self.job:
+                    self.job.stop_time = datetime.now()
+                    if self.job.start_time:
+                        job_length = self.job.stop_time - self.job.start_time
+                        minutes, seconds = divmod(job_length.seconds + job_length.days * 86400, 60)
+                        hours, minutes = divmod(minutes, 60)
+                        self.job.job_length = f'{hours:d}:{minutes:02d}:{seconds:02d}'
+                    else:
+                        self.job.job_length = "0:00:00"
+                    db.session.commit()
+
+                logging.info(f"[{datetime.now().strftime('%H:%M:%S')}] Simulation finished with status: {self.job.status}")
 
 if __name__ == "__main__":
     Feeder()
