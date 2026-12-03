@@ -170,6 +170,11 @@ class Feeder:
             if not self.job.manual_mode:
                 track.process = True
 
+                # makemkv uses minlength flags, simulate this:
+                if track.length < int(self.job.config.MINLENGTH):
+                    logging.info(f"Track #{track.track_number} of {self.job.no_of_titles - 1}. Length ({track.length}) is less than minimum length ({self.job.config.MINLENGTH}). Skipping.")
+                    track.process = False
+
             if not track.process:
                 track.status = TrackState.TRACK_SKIPPED    
         db.session.commit()
