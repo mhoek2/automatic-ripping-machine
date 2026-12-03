@@ -2,6 +2,7 @@
 """Collection of utility functions"""
 import datetime
 import os
+import tempfile
 import logging
 import subprocess
 import shutil
@@ -197,7 +198,7 @@ def fix_job_title(job):
 
 
 #  ############## Start of post processing functions
-def move_files(base_path, filename, job, is_main_feature=False):
+def move_files(base_path : str, filename : str, job : Job, is_main_feature : bool = False, track : Track = None):
     """
     Run extra checks then move files from RAW_PATH or TRANSCODE_PATH to final media directory\n
     :param str base_path: Path to source directory\n
@@ -223,13 +224,14 @@ def move_files(base_path, filename, job, is_main_feature=False):
     if is_main_feature:
         movie_file = os.path.join(movie_path, video_title + "." + job.config.DEST_EXT)
         logging.info(f"Track is the Main Title.  Moving '{os.path.join(base_path, filename)}' to {movie_file}")
-        move_files_main(os.path.join(base_path, filename), movie_file, movie_path)
+        move_files_main(job, os.path.join(base_path, filename), movie_file, movie_path, track)
     else:
         # Don't make the extra's path unless we need it
         make_dir(extras_path)
         logging.info(f"Moving '{os.path.join(base_path, filename)}' to {extras_path}")
         # This also handles series - But it doesn't use the extras folder
-        move_files_main(os.path.join(base_path, filename), os.path.join(extras_path, filename), extras_path)
+        move_files_main(job, os.path.join(base_path, filename), os.path.join(extras_path, filename), extras_path, track)
+
     return movie_path
 
 
@@ -321,8 +323,82 @@ def find_matching_file(expected_file):
 
     return expected_file
 
+def __is_same_filesystem(old_file : str , new_file : str ) -> bool:
+    try:
+        source_device = os.stat(old_file).st_dev
+        destination_device = os.stat(os.path.dirname(new_file)).st_dev
+        return source_device == destination_device
+    
+    except OSError as e:
+        logging.warning("Unable to determine filesystem: %s", e)
 
-def move_files_main(old_file, new_file, base_path):
+    return False
+
+def __move_with_progress(old_file : str, new_file : str, track : Track = None, chunk_size : int = 8 * 1024 * 1024) -> None:
+    temp_file = None
+
+    try:
+        if not os.path.isfile(old_file):
+            raise FileNotFoundError(f"Source file does not exist: {old_file}")
+
+        if os.path.exists(new_file):
+            raise FileExistsError(f"Destination file already exists: {new_file}")
+
+        os.makedirs(os.path.dirname(new_file), exist_ok=True)
+        file_name = os.path.basename(new_file)
+
+        with open(old_file, "rb") as src:
+            copied = 0
+            last_progress = -1
+            file_size = os.fstat(src.fileno()).st_size
+
+            # fallback to 1kb chunks on smaller files.
+            chunk_size = 1024 if file_size < 20 * 1024 * 1024 else chunk_size
+
+            fd, temp_file = tempfile.mkstemp(prefix=f".{file_name}.", suffix=".moving", dir=os.path.dirname(new_file))
+
+            with os.fdopen(fd, "wb") as dst:
+                while chunk := src.read(chunk_size):
+                    dst.write(chunk)
+                    copied += len(chunk)
+
+                    progress = min(int(copied * 100 / file_size), 99) if file_size else 99
+                    if progress != last_progress:
+                        logging.debug(f"progres {progress}%")
+
+                        if track is not None:
+                            track.set_move_progress(progress)
+
+                        last_progress = progress
+
+                dst.flush()
+                os.fsync(dst.fileno())
+
+        if copied != file_size:
+            raise IOError(f"Copy incomplete: expected {file_size} bytes, copied {copied} bytes")
+
+        if os.path.getsize(temp_file) != file_size:
+            raise IOError(f"Copy verification failed: {temp_file}")
+
+        shutil.copystat(old_file, temp_file)
+        os.rename(temp_file, new_file)
+        temp_file = None
+
+        os.remove(old_file)
+
+        logging.debug("progres 100%")
+
+        if track is not None:
+            track.set_move_progress(100)
+
+        logging.info(f"Successfully moved '{file_name}' ({file_size} bytes)")
+
+    except Exception:
+        if temp_file and os.path.exists(temp_file):
+            os.remove(temp_file)
+        raise
+
+def move_files_main(job : Job, old_file : str , new_file : str , base_path : str , track : Track = None) -> None:
     """
     The base function for moving files with logging\n
     :param str old_file: The file to be moved - must include full path
@@ -330,17 +406,40 @@ def move_files_main(old_file, new_file, base_path):
     :param str base_path: The base path of the new file - used for logging
     :return: None
     """
-    if not os.path.isfile(new_file):
+    if os.path.isfile(new_file):
+        logging.info(f"File: {new_file} already exists. Not moving.")
+        return
+
+    actual_old_file = None
+    try:
         # Try to find the file, handling minor naming discrepancies
         actual_old_file = find_matching_file(old_file)
+        if not actual_old_file:
+            raise FileNotFoundError(f"Unable to find source file: {old_file}")
+        
+        same_filesystem = __is_same_filesystem(actual_old_file, new_file)
+        logging.info(f"same_filesystem: {same_filesystem}")
 
-        try:
+        # no track info, or moving on same filesystem (fast)
+        if same_filesystem or track is None:
             shutil.move(actual_old_file, new_file)
-        except Exception as error:
-            logging.error(f"Unable to move '{actual_old_file}' to '{base_path}' - Error: {error}")
-    else:
-        logging.info(f"File: {new_file} already exists.  Not moving.")
+            if track is not None:
+                track.set_move_progress(100)
 
+        # networked drive does a copy, not move
+        # this may take more time, try to track progress
+        else:
+            try:
+                __move_with_progress(actual_old_file, new_file, track)
+
+            # fallback to shutil.move to copy 
+            except Exception as error:
+                logging.warning(f"Progress move failed, falling back to shutil.move(): {error}")
+                shutil.move(actual_old_file, new_file)
+                track.set_move_progress(100)
+
+    except Exception as error:
+        logging.error(f"Unable to move '{actual_old_file}' to '{base_path}' - Error: {error}")
 
 def move_movie_poster(final_directory, hb_out_path):
     """move movie poster\n
@@ -520,7 +619,7 @@ def rip_data(job):
         subprocess.check_output(cmd, shell=True).decode("utf-8")
         full_final_file = os.path.join(final_path, f"{str(job.label)}.iso")
         logging.info(f"Moving data-disc from '{incomplete_filename}' to '{full_final_file}'")
-        move_files_main(incomplete_filename, full_final_file, final_path)
+        move_files_main(job, incomplete_filename, full_final_file, final_path)
         logging.info("Data rip call successful")
         success = True
     except subprocess.CalledProcessError as dd_error:

@@ -6,6 +6,7 @@ import os
 import logging
 from importlib.util import find_spec
 from pathlib import Path
+from typing import Optional
 
 # If the arm module can't be found, add the folder this file is in to PYTHONPATH
 # This is a bad workaround for non-existent packaging
@@ -14,8 +15,8 @@ if find_spec("arm") is None:
 
 from arm.ripper import utils, makemkv, handbrake, ffmpeg  # noqa E402
 from arm.ui import app, db, constants  # noqa E402
-from arm.models.job import JobState  # noqa E402
-from arm.models.track import TrackState  # noqa E402
+from arm.models.job import Job, JobState  # noqa E402
+from arm.models.track import Track, TrackState  # noqa E402
 
 
 def _job_update_status(job, status) -> bool:
@@ -232,7 +233,7 @@ def start_transcode(job, logfile, raw_in_path, transcode_out_path, protection):
             
         return None
 
-def move_files_post(transcode_out_path, job):
+def move_files_post(transcode_out_path : str, job : Job):
     """
     Logic for moving files post transcoding\n
     if series move all to 1 folder\n
@@ -241,22 +242,26 @@ def move_files_post(transcode_out_path, job):
     :param job: current job
     :return: None
     """
-    tracks = job.tracks.filter_by(ripped=True)  # .order_by(job.tracks.length.desc())
+    tracks : list[Track] = job.tracks.filter_by(ripped=True)  # .order_by(job.tracks.length.desc())
+    track_count = tracks.count()
+
     if job.video_type == "series":
         for track in tracks:
-            utils.move_files(transcode_out_path, track.filename, job, False)
+            utils.move_files(transcode_out_path, track.filename, job, False, track)
+
+    elif track_count == 1:
+        track = tracks.first()
+        utils.move_files(transcode_out_path, track.filename, job, True, track)
+
+    # If source is MakeMKV we know the mainfeature will be wrong let skip_transcode_movie handle it
+    elif tracks.first().source == "MakeMKV":
+        files = os.listdir(transcode_out_path)
+        skip_transcode_movie(files, job, transcode_out_path, tracks)
+
+    # If HandBrake was used we can pass track.main_feature
     else:
         for track in tracks:
-            if tracks.count() == 1:
-                utils.move_files(transcode_out_path, track.filename, job, True)
-            else:
-                # If source is MakeMKV we know the mainfeature will be wrong let skip_transcode_movie handle it
-                if track.source == "MakeMKV":
-                    skip_transcode_movie(os.listdir(transcode_out_path), job, transcode_out_path)
-                    break
-                # If HandBrake was used we can pass track.main_feature
-                utils.move_files(transcode_out_path, track.filename, job, track.main_feature)
-
+            utils.move_files(transcode_out_path, track.filename, job, track.main_feature, track)
 
 def rip_with_mkv(current_job, protection=0):
     """
@@ -283,8 +288,15 @@ def rip_with_mkv(current_job, protection=0):
         mkv_ripped = True
     return mkv_ripped
 
+def __match_file_to_track( file : str, tracks : list[Track] ) -> Optional[Track]:
+    track = next((t for t in tracks if t.filename == file or t.orig_filename == file), None)
 
-def skip_transcode_movie(files, job, raw_path):
+    if track is not None:
+        logging.info(f"found matching track for file: {file} track: [{track.track_id}] - {track.filename}")
+
+    return track
+
+def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : list[Track] ):
     """
     Only ran if job is a movie - find the largest file use it as mainfeature\n
     Move everything else to extras folder\n
@@ -294,30 +306,34 @@ def skip_transcode_movie(files, job, raw_path):
     :param raw_path: RAW_PATH of ripped mkv files (mkvoutpath)
     :return: None
     """
-    logging.debug(f"Videotype: {job.video_type}")
-    # if video_type is movie, then move the biggest title to media_dir
-    # move the rest of the files to the extras' folder
-    # find largest filesize
-    logging.debug("Finding largest file")
     largest_file_name = utils.find_largest_file(files, raw_path)
-    # largest_file_name should be the largest file
+
+    logging.debug(f"Videotype: {job.video_type}")
+    logging.debug("Finding largest file")
     logging.debug(f"Largest file is: {largest_file_name}")
+
     temp_path = os.path.join(raw_path, largest_file_name)
     if os.stat(temp_path).st_size <= 1:  # sanity check for filesize
         logging.info(f"{raw_path} is empty or very small size. - Folder size: {os.stat(temp_path).st_size}")
+
     for file in files:
-        # move main into main folder
-        # move others into extras folder
+        # try to match it to a track
+        track = __match_file_to_track(file, tracks)
+
+        # move largest file into main folder
         if file == largest_file_name:
-            # largest movie
-            utils.move_files(raw_path, file, job, True)
+            utils.move_files(raw_path, file, job, True, track)
+
+        # move others into extras folder
         else:
             # If mainfeature is enabled - skip to the next file
             if job.config.MAINFEATURE:
                 logging.info(f"MAINFEATURE IS {job.config.MAINFEATURE} - Skipping move of {file}")
                 continue
+
             # Other/extras
             if str(job.config.EXTRAS_SUB).lower() != "none":
-                utils.move_files(raw_path, file, job, False)
+                utils.move_files(raw_path, file, job, False, track)
+
             else:
                 logging.info(f"Not moving extra: \"{file}\" - Sub folder is not set or named incorrectly")

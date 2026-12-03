@@ -1,4 +1,5 @@
 import enum
+import logging
 
 from arm.ui import db
 
@@ -58,3 +59,12 @@ class Track(db.Model):
     def __str__(self):
         """Returns a string of the object"""
         return self.__class__.__name__ + ": " + self.track_number
+
+    def set_move_progress( self, progress : int ):
+        self.move_progress = progress
+        db.session.commit()
+
+        #logging.info(f"Updating move progress for track {self.track_id}: {progress}%")
+        #logging.info(f"Track attached: {db.session.object_session(self) is db.session()}")
+        #db.session.refresh(self)
+        #logging.info(f"Verified database progress: {self.move_progress}%")
