@@ -17,13 +17,18 @@ import re
 import shlex
 import shutil
 import subprocess
+
 from time import sleep, time
 from datetime import datetime
 
+import threading
+from flask import current_app
+from typing import Optional
+
 import arm.config.config as cfg
-from arm.models import SystemDrives, Track
-from arm.models.job import JobState
-from arm.models.track import TrackState
+from arm.models import SystemDrives
+from arm.models.job import Job, JobState
+from arm.models.track import Track, TrackState
 from arm.ripper import utils
 from arm.ripper.utils import notify
 from arm.ui import db
@@ -484,6 +489,11 @@ class MakeMkvRuntimeError(RuntimeError):
         super().__init__(self.message)
 
 
+def percentage(part, whole):
+    """percent calculator"""
+    percent = 100 * float(part) / float(whole)
+    return percent
+
 def parse_content(content, num_header, num_message):
     """
     Helper Function to parse the MakeMKV Messages
@@ -775,6 +785,7 @@ def confirm_track_saved(track : Track, rawpath) -> bool:
     # track exists on disk
     if track.ripped:
         track.status = TrackState.TRACK_RIPPED
+        track.set_makemkv_progress(100)
 
     # no track found
     else:
@@ -824,27 +835,12 @@ def mark_track_skipped(job, rawpath, track_number):
     logging.info(message)
     db.session.commit()
     
-def mark_track_ripped(job, rawpath, message):
-    """Mark a track as ripped based on a MakeMKV FILE_ADDED message."""
-    match = _MAKEMKV_TRACK_ADDED.search(message)
-    if not match:
-        return False
-
-    filename = match.group("filename")
-    prefix = _MAKEMKV_TRACK_SUFFIX.sub("", filename)
-
-    for track in job.tracks:
-        if _MAKEMKV_TRACK_SUFFIX.sub("", track.filename or "") == prefix:
-            return confirm_track_saved( track, rawpath )
-
-    logging.debug("FILE_ADDED for '%s' did not match any track", filename)
-    return False
-
-def process_all_tracks(job, rawpath):
+def process_all_tracks(job : Job, rawpath : str):
     # Mark all tracks as processing before MakeMKV runs.
     for track in job.tracks:
         track.process = True
-        track.status = TrackState.TRACK_RIPPING
+        #track.status = TrackState.TRACK_RIPPING
+        track.set_makemkv_progress(0)
     db.session.commit()
 
     logging.info("Process all tracks from disc.")
@@ -852,18 +848,29 @@ def process_all_tracks(job, rawpath):
     # create rip command
     cmd = create_makemkv_cmd(job, rawpath)  # all
 
+    # start log monitor
+    stop_event = threading.Event()
+    app = current_app._get_current_object()
+    monitor = threading.Thread(
+        target  = monitor_makemkv_progress,
+        args    = (app, rawpath, progress_log(job), {int(track.track_number): int(track.track_id) for track in job.tracks}, stop_event),
+        daemon  = True,
+    )
+    monitor.start()
+
     # run and process live feed
-    for msg in run(cmd, OutputType.MSG):
-        message = getattr(msg, "message", "")
-        code = getattr(msg, "code", False)
+    try:
+        for msg in run(cmd, OutputType.MSG):
+            message = getattr(msg, "message", "")
+            code = getattr(msg, "code", False)
 
-        if code and int(code) == MessageID.FILE_ADDED:
-            mark_track_ripped(job, rawpath, message)
-
-        if skip := find_skip_message(message):
-            mark_track_skipped(job, rawpath, skip)
+            if skip := find_skip_message(message):
+                mark_track_skipped(job, rawpath, skip)
+    finally:
+        stop_event.set()
+        monitor.join()
  
-def process_single_track(job, track, rawpath):
+def process_single_track(job : Job, track : Track, rawpath : str):
     """Rip a single track using MakeMKV.
 
     Parameters:
@@ -871,7 +878,8 @@ def process_single_track(job, track, rawpath):
         track: arm.models.track.Track
         rawpath: Output directory for the ripped track
     """
-    track.status = TrackState.TRACK_RIPPING
+    #track.status = TrackState.TRACK_RIPPING
+    track.set_makemkv_progress(0)
     db.session.commit()
 
     filepath = os.path.join(rawpath, track.filename)
@@ -879,13 +887,30 @@ def process_single_track(job, track, rawpath):
     
     # create rip command
     cmd = create_makemkv_cmd(job, rawpath, track.track_number) # single track
-    collections.deque(run(cmd, OutputType.MSG), maxlen=0)
+
+    # start log monitor
+    stop_event = threading.Event()
+    app = current_app._get_current_object()
+    monitor = threading.Thread(
+        target  = monitor_makemkv_progress,
+        # single track only reads track_number 0, bind it to the current track.track_id
+        args    = (app, rawpath, progress_log(job), {0: int(track.track_id)}, stop_event),
+        daemon  = True,
+    )
+    monitor.start()
+
+    # run
+    try:
+        collections.deque(run(cmd, OutputType.MSG), maxlen=0)
+    finally:
+        stop_event.set()
+        monitor.join()
 
     # post check if file is ripped and saved
     # checked again for all tracks after all tracks are done in makemkv_mkv()
     confirm_track_saved( track, rawpath)
 
-def process_single_tracks(job, rawpath, mode: str):
+def process_single_tracks(job : Job, rawpath : str , mode: str):
     """Process single tracks by MakeMKV one at a time."""
 
     for track in job.tracks:
@@ -1318,7 +1343,7 @@ class MakeMKVOutputChecker:
         return self.data
 
 
-def run(options, select):
+def run(options, select, track: Track = None):
     """
     Run makemkv with input cli options and yield selected messages
 
@@ -1344,6 +1369,8 @@ def run(options, select):
     ]
     cmd += list(options)
     buffer = []
+    last_progress = -1
+
     logging.debug(f"command: '{' '.join(cmd)}'")
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as proc:
         logging.debug(f"PID {proc.pid}: command: '{' '.join(cmd)}'")
@@ -1434,3 +1461,119 @@ def manual_trackselect_wait(job) -> bool:
                 notify(job, title, body)
 
     return user_ready
+
+def monitor_makemkv_progress(app, rawpath : str, progress_file : str, track_ids : dict[int, int], stop_event : threading.Event):
+    offset          : int = os.path.getsize(progress_file) if os.path.isfile(progress_file) else 0
+    last_progress   : int = -1
+    current_track   : Optional[Track] = None
+    prev_track      : Optional[Track] = None
+    pending         : str = ""
+    tracks          : dict[int, Track] = {}
+
+    def get_track(track_number) -> Optional[Track]:
+        #logging.info(f"Progress monitor: resolving MakeMKV track #{track_number}")
+        #logging.info(f"Progress monitor: available track IDs: {track_ids}")
+
+        track_id = track_ids.get(track_number)
+        if track_id is None:
+            logging.warning(f"No database track found for MakeMKV track_number #{track_number}")
+            return None
+
+        track : Track = tracks.get(track_id)
+        if track is None:
+            track = db.session.get(Track, track_id)
+            if track is not None:
+                tracks[track_id] = track # cache Track object to avoid repeated database queries
+
+        #logging.info(f"Progress monitor: resolved track #{track_number}: {track}")
+        return track
+
+    with app.app_context():
+        try:
+            while True:
+                if os.path.isfile(progress_file):
+                    size: int = os.path.getsize(progress_file)
+
+                    if size < offset:
+                        offset = 0
+                        pending = ""
+
+                    if size > offset:
+                        with open(progress_file, "r", encoding="utf-8", errors="replace") as f:
+                            f.seek(offset)
+                            data = f.read()
+                            offset = f.tell()
+
+                        lines : list[str] = (pending + data).splitlines(keepends=True)
+                        pending = ""
+
+                        for line in lines:
+                            if not line.endswith(("\n", "\r")):
+                                pending = line
+                                continue
+
+                            if line.startswith("PRGT:"):
+                                logging.info(f"MakeMKV task: {line.strip()}")
+                                current_track = None
+                                last_progress = -1
+                                continue
+
+                            # find current track-number and match to a track object
+                            match = re.match(r'PRGC:(\d+),(\d+),"([^"]*)"', line)
+                            if match:
+                                code            : int = int(match.group(1))
+                                track_number    : int = int(match.group(2))
+                                operation = match.group(3)
+
+                                logging.info(f"MakeMKV operation: {code}, track={track_number}, {operation}")
+
+                                current_track = None
+                                last_progress = -1
+
+                                if operation in ("Saving to MKV file"):
+                                    current_track = track_number
+                                    track = get_track(current_track)
+
+                                    if track is None:
+                                        logging.info(f"No track found...")
+                                        continue
+
+                                    if prev_track is not None and prev_track.track_id != track.track_id:
+                                        confirm_track_saved(prev_track, rawpath)
+
+                                    prev_track = track
+
+                                    if track.status != TrackState.TRACK_RIPPING:
+                                        track.status = TrackState.TRACK_RIPPING
+                                        db.session.commit()
+
+                                continue
+
+                            # track progress
+                            match = re.match(r"PRGV:(\d+),(\d+),(\d+)", line)
+                            if match and current_track is not None:
+                                track = get_track(current_track)
+         
+                                if track is None:
+                                    logging.info(f"No track found...")
+                                    continue
+
+                                progress = int(percentage(match.group(1), match.group(3)))
+                                if progress != last_progress:
+                                    track.set_makemkv_progress(progress)
+                                    db.session.commit()
+                                    logging.info(f"MakeMKV progress for track {current_track}: {progress}%")
+                                    last_progress = progress
+
+                if stop_event.wait(0.25):
+                    break
+
+        except Exception:
+            logging.exception("Error monitoring MakeMKV progress")
+
+        finally:
+            try:
+                if prev_track is not None:
+                    confirm_track_saved(prev_track, rawpath)
+            finally:
+                db.session.remove()
