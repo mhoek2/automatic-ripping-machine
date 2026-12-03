@@ -82,7 +82,7 @@ class Feeder:
                 "16:9",
                 23.976,
                 item["main_feature"],
-                "bluray",
+                makemkv.SOURCE,
                 item["title"],
                 filename,
                 chapters=item["chapters"],
@@ -326,7 +326,7 @@ class Feeder:
 
     def make_config(self, job):
         values = {
-            "VIDEOTYPE": "bluray",
+            "VIDEOTYPE": "movie",
             "MINLENGTH": "600",
             "MAXLENGTH": "0",
             "RIPMETHOD": "mkv",
@@ -376,8 +376,8 @@ class Feeder:
         job.year_auto = self.movie["year"]
         job.year_manual = None
 
-        job.video_type = "bluray"
-        job.video_type_auto = "bluray"
+        job.video_type = "movie"
+        job.video_type_auto = "movie"
         job.video_type_manual = None
 
         job.imdb_id = self.movie["imdb_id"]
@@ -393,9 +393,9 @@ class Feeder:
 
         job.hasnicetitle = True
         job.errors = "Mock ripping error" if self.status == JobState.FAILURE.value else None
-        job.disctype = "bluray"
-        job.label = "MOCK_BLURAY"
-        job.path = f"/home/arm/media/completed/{self.movie['title']}"
+        job.disctype = "dvd"
+        job.label = "MOCK_DVD"
+        job.path = ""
 
         job.ejected = self.status == JobState.SUCCESS.value
         job.updated = False
@@ -426,6 +426,9 @@ class Feeder:
         self.final_directory    = os.path.join(job.config.COMPLETED_PATH, self.type_sub_folder, job_title)
         self.transcode_out_path = utils.check_for_dupe_folder(self.have_dupes, self.transcode_out_path, job)
         self.final_directory    = utils.check_for_dupe_folder(self.have_dupes, self.final_directory, job) 
+
+        # Update the job.path with the final directory
+        utils.database_updater({'path': self.final_directory}, job)
 
         self.makemkv_out_path = None
         self.transcode_in_path = str(job.devpath)
