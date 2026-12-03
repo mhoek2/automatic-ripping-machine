@@ -30,10 +30,11 @@ class Track(db.Model):
     process         = db.Column(db.Boolean)
     chapters        = db.Column(db.Integer, default=0)
     filesize        = db.Column(db.BigInteger, default=0)
+    move_progress   = db.Column(db.Integer, default=0)
 
     def __init__(self, job_id, track_number, length, aspect_ratio,
                  fps, main_feature, source, basename, filename,
-                 chapters=0, filesize=0):
+                 chapters=0, filesize=0, move_progress=0):
         """Return a track object."""
         self.job_id         = job_id
         self.track_number   = track_number
@@ -49,6 +50,7 @@ class Track(db.Model):
         self.process        = False
         self.chapters       = chapters
         self.filesize       = filesize
+        self.move_progress  = move_progress
 
     def __repr__(self):
         return f'<Track {self.track_number}>'
