@@ -54,7 +54,7 @@ class ARMInfo:
         cmd = f"cd {self.install_path} && git branch && git log -1"
         git_output = ProcessHandler.arm_subprocess(cmd, True)
         git_regex = r"\*\s(\S+)\n(?:\s*\S*\n){1,10}(?:commit )([a-z\d]{5,7})"
-        git_match = re.search(git_regex, git_output)
+        git_match = re.search(git_regex, git_output or "")
 
         if git_match:
             (self.git_branch, self.git_commit) = git_match.groups()
@@ -68,7 +68,8 @@ class ARMInfo:
         """Get full hash of current git commit"""
         try:
             self.git_hash = subprocess.check_output(['git', 'rev-parse', 'HEAD'],
-                                            cwd=cfg.arm_config['INSTALLPATH']).decode('ascii').strip()
+                                            cwd=cfg.arm_config['INSTALLPATH'], 
+                                            stderr=subprocess.DEVNULL).decode('ascii').strip()
             # Trunkate to seven characters (aligns with the github commit values reported)
             self.git_hash = self.git_hash[:7]  
         except subprocess.CalledProcessError as e:

@@ -8,7 +8,6 @@ Covers
 - custometitle [GET]
 - gettitle / customtitle [GET]
 - updatetitle [GET]
-- activerips [GET]
 - changeparams [GET]
 - list_titles [GET]
 - json [JSON GET]
