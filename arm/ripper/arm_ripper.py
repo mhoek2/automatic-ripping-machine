@@ -74,6 +74,7 @@ def rip_visual_media(have_dupes, job, logfile, protection):
         try:
             makemkv_out_path = makemkv.makemkv(job)
         except Exception as mkv_error:  # noqa: E722
+            logging.exception("Error while running MakeMKV")
             raise utils.RipperException("Error while running MakeMKV") from mkv_error
 
         # notify user
@@ -242,8 +243,12 @@ def move_files_post(transcode_out_path : str, job : Job):
     :param job: current job
     :return: None
     """
-    tracks : list[Track] = job.tracks.filter_by(ripped=True)  # .order_by(job.tracks.length.desc())
-    track_count = tracks.count()
+    tracks      : list[Track] = job.tracks.filter_by(ripped=True)  # .order_by(job.tracks.length.desc())
+    track_count : int = tracks.count()
+
+    if track_count == 0:
+        logging.warning("No ripped tracks found for job %s, skipping file move", job.id)
+        return
 
     if job.video_type == "series":
         for track in tracks:

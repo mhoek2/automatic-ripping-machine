@@ -5,6 +5,7 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+    privileged: true
     ports:
       - "8080:8080"
     volumes:
@@ -13,6 +14,7 @@ services:
       - ./data:/home/arm/db
       - ./media:/home/arm/media
       - ./logs:/home/arm/logs
+      - /dev:/dev
     environment:
       MODE_DEV: "true"
       TZ: Europe/Amsterdam
@@ -35,6 +37,23 @@ services:
       LABEL_arm: ARM SQLite
       FILE_arm: /db/arm.db
       ENGINE_arm: sqlite@dbgate-plugin-sqlite
+  
+  # code-server:
+  #   image: lscr.io/linuxserver/code-server:latest
+  #   container_name: arm-code-server
+  #   restart: unless-stopped
+  #   ports:
+  #     - "4000:8443"
+  #   volumes:
+  #     - ..:/opt/arm
+  #     - code-server-config:/config
+  #   environment:
+  #     PUID: "1000"
+  #     PGID: "1000"
+  #     TZ: Europe/Amsterdam
+  #     PASSWORD: admin
+  #     DEFAULT_WORKSPACE: /opt/arm
 
 volumes:
   dbgate-data:
+  # code-server-config:
