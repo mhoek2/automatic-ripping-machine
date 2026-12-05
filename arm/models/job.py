@@ -172,6 +172,9 @@ class Job(db.Model):
     tracks = db.relationship('Track', backref='job', lazy='dynamic')
     config = db.relationship('Config', uselist=False, backref="job")
 
+    operation_stage     = db.Column(db.String(256))
+    operation_progress  = db.Column(db.Integer, default=0)
+
     def __init__(self, devpath):
         """Return a disc object"""
         self.devpath = devpath
@@ -189,6 +192,9 @@ class Job(db.Model):
         self.manual_mode = False
         self.has_track_99 = False
         self.external_meta = None
+
+        self.operation_stage = ""
+        self.operation_progress = 0
 
         if self.disctype == "dvd" and not self.label:
             logging.info("No disk label Available. Trying lsdvd")
