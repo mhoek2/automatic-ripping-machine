@@ -243,8 +243,8 @@ def move_files_post(transcode_out_path : str, job : Job):
     :param job: current job
     :return: None
     """
-    tracks      : list[Track] = job.tracks.filter_by(ripped=True)  # .order_by(job.tracks.length.desc())
-    track_count : int = tracks.count()
+    tracks: list[Track] = job.tracks.filter_by(ripped=True).all()  # .order_by(job.tracks.length.desc())
+    track_count = len(tracks)
 
     if track_count == 0:
         logging.warning("No ripped tracks found for job %s, skipping file move", job.id)
@@ -255,11 +255,11 @@ def move_files_post(transcode_out_path : str, job : Job):
             utils.move_files(transcode_out_path, track.filename, job, False, track)
 
     elif track_count == 1:
-        track = tracks.first()
+        track = tracks[0]
         utils.move_files(transcode_out_path, track.filename, job, True, track)
 
     # If source is MakeMKV we know the mainfeature will be wrong let skip_transcode_movie handle it
-    elif tracks.first().source == "MakeMKV":
+    elif tracks[0].source == "MakeMKV":
         files = os.listdir(transcode_out_path)
         skip_transcode_movie(files, job, transcode_out_path, tracks)
 
@@ -323,7 +323,7 @@ def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : 
 
     for file in files:
         # try to match it to a track
-        track = __match_file_to_track(file, tracks)
+        track : Track = __match_file_to_track(file, tracks)
 
         # move largest file into main folder
         if file == largest_file_name:

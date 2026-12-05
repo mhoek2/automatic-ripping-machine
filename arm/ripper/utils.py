@@ -12,6 +12,7 @@ import re
 from logging import Logger
 from pathlib import Path, PurePath
 from math import ceil
+from typing import Optional
 
 import bcrypt
 import requests
@@ -205,7 +206,7 @@ def fix_job_title(job):
 
 
 #  ############## Start of post processing functions
-def move_files(base_path : str, filename : str, job : Job, is_main_feature : bool = False, track : Track = None):
+def move_files(base_path : str, filename : str, job : Job, is_main_feature : bool = False, track : Optional[Track] = None):
     """
     Run extra checks then move files from RAW_PATH or TRANSCODE_PATH to final media directory\n
     :param str base_path: Path to source directory\n
@@ -341,7 +342,7 @@ def __is_same_filesystem(old_file : str , new_file : str ) -> bool:
 
     return False
 
-def __move_with_progress(old_file : str, new_file : str, track : Track = None, chunk_size : int = 8 * 1024 * 1024) -> None:
+def __move_with_progress(job : Job, old_file : str, new_file : str, track : Track, chunk_size : int = 8 * 1024 * 1024) -> None:
     temp_file = None
 
     try:
@@ -369,14 +370,24 @@ def __move_with_progress(old_file : str, new_file : str, track : Track = None, c
                     dst.write(chunk)
                     copied += len(chunk)
 
-                    progress = min(int(copied * 100 / file_size), 99) if file_size else 99
-                    if progress != last_progress:
-                        logging.debug(f"progres {progress}%")
+                    _progress = min(int(copied * 100 / file_size), 99) if file_size else 99
+                    update_progress = _progress != last_progress
 
-                        if track is not None:
-                            track.set_move_progress(progress)
+                    if not update_progress:
+                        continue
 
-                        last_progress = progress
+                    last_progress = _progress
+
+                    # update job progress
+                    if job is not None:
+                        job.operation_progress = int(_progress)
+                        db.session.commit()
+
+                    # update track progress
+                    logging.info(f"Moving progress for track_number {-1 if track is None else track.track_number} {_progress}%")
+                    
+                    if track is not None:
+                        track.set_move_progress(_progress)
 
                 dst.flush()
                 os.fsync(dst.fileno())
@@ -405,7 +416,7 @@ def __move_with_progress(old_file : str, new_file : str, track : Track = None, c
             os.remove(temp_file)
         raise
 
-def move_files_main(job : Job, old_file : str , new_file : str , base_path : str , track : Track = None) -> None:
+def move_files_main(job : Job, old_file : str , new_file : str , base_path : str , track : Optional[Track] = None) -> None:
     """
     The base function for moving files with logging\n
     :param str old_file: The file to be moved - must include full path
@@ -427,26 +438,38 @@ def move_files_main(job : Job, old_file : str , new_file : str , base_path : str
         same_filesystem = __is_same_filesystem(actual_old_file, new_file)
         logging.info(f"same_filesystem: {same_filesystem}")
 
-        # no track info, or moving on same filesystem (fast)
-        if same_filesystem or track is None:
+        # update job progress
+        job.operation_stage = "Moving"
+        job.operation_progress = 0
+        db.session.commit()
+
+        # same filesystem (fast)
+        if same_filesystem:
             shutil.move(actual_old_file, new_file)
-            if track is not None:
-                track.set_move_progress(100)
 
         # networked drive does a copy, not move
         # this may take more time, try to track progress
         else:
             try:
-                __move_with_progress(actual_old_file, new_file, track)
+                __move_with_progress(job, actual_old_file, new_file, track)
 
             # fallback to shutil.move to copy 
             except Exception as error:
                 logging.warning(f"Progress move failed, falling back to shutil.move(): {error}")
                 shutil.move(actual_old_file, new_file)
-                track.set_move_progress(100)
 
     except Exception as error:
         logging.error(f"Unable to move '{actual_old_file}' to '{base_path}' - Error: {error}")
+
+    finally:
+        # update job progress
+        job.operation_stage = ""
+        job.operation_progress = 0
+
+        if track is not None:
+            track.set_move_progress(100)
+
+        db.session.commit()
 
 def move_movie_poster(final_directory, hb_out_path):
     """move movie poster\n

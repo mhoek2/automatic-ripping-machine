@@ -1577,12 +1577,10 @@ def monitor_makemkv_progress(app, job_id: int, rawpath : str, stop_event : threa
                                 if current_track_number is not None:
                                     track = tracks.get(current_track_number)
             
-                                    if track is None:
-                                        logging.info(f"No track found...")
-                                        continue
+                                    logging.info(f"MakeMKV progress for track_number {-1 if track is None else track.track_number} {_progress}%")
 
-                                    track.set_makemkv_progress(_progress)
-                                    logging.info(f"MakeMKV progress for track {current_track_number}: {_progress}%")
+                                    if track is not None:
+                                        track.set_makemkv_progress(_progress)
 
                 if stop_event.wait(0.25):
                     break

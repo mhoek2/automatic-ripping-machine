@@ -129,7 +129,7 @@ def get_jobs_infinite( limit, before ):
         meta            = endpoint_meta()
     )
 
-def process_makemkv_status(job : Job, job_results):
+def process_operation_status(job : Job, job_results):
     """Get MakeMKV progress and stage from the database."""
     job_results['progress']         = job.operation_progress or 0
     job_results['progress_round']   = job.operation_progress or 0
@@ -148,19 +148,24 @@ def process_logfile(logfile, job, job_results):
     """
     app.logger.debug(f"Disc Type: {job.disctype}, Status: {job.status}")
 
+    # rework this..
+
     if job.disctype in {"dvd", "bluray"}:
         if job.status == JobState.VIDEO_RIPPING.value:
             app.logger.debug("using mkv - " + logfile)
-            return process_makemkv_status(job, job_results)
+            return process_operation_status(job, job_results)
         
-        if job.status == JobState.TRANSCODE_ACTIVE.value:
+        elif job.status == JobState.TRANSCODE_ACTIVE.value:
             app.logger.debug("using handbrake")
             return process_handbrake_logfile(logfile, job, job_results)
         
-    if job.disctype == "music" and job.status == JobState.AUDIO_RIPPING.value:
+    elif job.disctype == "music" and job.status == JobState.AUDIO_RIPPING.value:
         app.logger.debug("using audio disc")
         return process_audio_logfile(job.logfile, job, job_results)
     
+    if job.status == JobState.POSTPROCESSING_MOVING.value:
+        return process_operation_status(job, job_results)
+
     return job_results
 
 

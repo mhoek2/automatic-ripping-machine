@@ -46,17 +46,22 @@ export function posterCheck(job) {
 }
 
 export function jobHasProgress(job) {
+    const job_status = job.status.toLowerCase();
+
     let status = false;
     // HandBrake has the disc/files and should be outputting stage and eta
-    if (job.status === 'transcoding') {
+    if (job_status === JobState.TRANSCODE_ACTIVE) {
         status = true;
     }
     // MakeMKV has the disc and should be outputting stage and eta
-    if (job.status === 'ripping' && job.stage) {
+    if (job_status === JobState.VIDEO_RIPPING && job.stage) {
         status = true;
     }
     // abcde is ripping the audio disc and is outputting stage and eta
     if (job.disctype === 'music' && job.stage) {
+        status = true;
+    }
+    if (job_status === JobState.POSTPROCESSING_MOVING) {
         status = true;
     }
 
