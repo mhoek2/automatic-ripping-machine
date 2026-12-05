@@ -36,7 +36,7 @@ class Track(db.Model):
 
     def __init__(self, job_id, track_number, length, aspect_ratio,
                  fps, main_feature, source, basename, filename,
-                 chapters=0, filesize=0, move_progress=0, makemkv_progress=0):
+                 chapters=0, filesize=0):
         """Return a track object."""
         self.job_id         = job_id
         self.track_number   = track_number
@@ -52,8 +52,8 @@ class Track(db.Model):
         self.process        = False
         self.chapters       = chapters
         self.filesize       = filesize
-        self.move_progress  = move_progress
-        self.makemkv_progress = makemkv_progress
+        self.move_progress  = 0
+        self.makemkv_progress = 0
 
     def __repr__(self):
         return f'<Track {self.track_number}>'

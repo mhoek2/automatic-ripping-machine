@@ -204,6 +204,8 @@ class Feeder:
                     self.__append_makemkv_progress(progress)
                     self.__append_jobfile("INFO", f"MakeMKV: Ripping progress {progress / 10:.1f}%")
                     track.set_makemkv_progress(int(progress / 10))
+                    self.job.operation_progress = int(progress / 10)
+                    db.session.commit()
 
                 # Ensure exact final filesize.
                 f.truncate(target_size)
@@ -213,6 +215,7 @@ class Feeder:
             track.ripped = True
             track.status = TrackState.TRACK_RIPPED
             track.set_makemkv_progress(100)
+            self.job.operation_progress = 100
             db.session.commit()
 
         if self.config.NOTIFY_RIP:
@@ -367,7 +370,7 @@ class Feeder:
         #job.job_length = "00:42:00"
 
         job.status = self.status
-        job.stage = "Mock development job"
+        job.stage = str(round(time.time() * 100))
 
         job.no_of_titles = 3
         job.title = self.movie["title"]
@@ -477,9 +480,11 @@ class Feeder:
     # simulate
     def __finish_simulation_success( self ):
         self.job.status = JobState.SUCCESS.value
-        self.job.stage = "Job completed successfully"
         self.job.ejected = True
         self.drive.tray = CDS.DISC_OK
+
+        self.job.operation_stage = ""
+        self.job.operation_progress = 0
 
         self._job_notificaton(self.job, f"{self.job.title} {constants.PROCESS_COMPLETE}")
 
@@ -487,9 +492,11 @@ class Feeder:
 
     def __finish_simulation_failure( self ):
         self.job.status = JobState.FAILURE.value
-        self.job.stage = "Job failed"
         self.job.errors = "Mock simulation failure"
-        self.drive.tray = CDS.DISC_ERROR
+        self.drive.tray = CDS.ERROR
+
+        self.job.operation_stage = ""
+        self.job.operation_progress = 0
 
         self._job_notificaton(self.job,
                         f" {self.job.title} processing completed with errors. "
@@ -527,8 +534,9 @@ class Feeder:
                 continue
                 
             self.job.status = stage["state"]
-            self.job.stage = stage["name"]
-            
+            self.job.operation_stage = stage["name"]
+            self.job.operation_progress = 0
+
             db.session.commit()
             logging.info(f"[{datetime.now().strftime('%H:%M:%S')}] State -> {stage['name']}")
 
@@ -559,7 +567,7 @@ class Feeder:
             stop_state              = None if self.command in ("success", "completed", "fail") else target_state
 
             # sanity checks for job
-            self.job = db.session.get(Job, self.drive.job_id_current)
+            self.job : Job = db.session.get(Job, self.drive.job_id_current)
             if not self.job:
                 logging.info(f"Job ID {self.drive.job_id_current} not found.")
                 return

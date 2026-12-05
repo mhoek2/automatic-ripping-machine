@@ -853,7 +853,7 @@ def process_all_tracks(job : Job, rawpath : str):
     app = current_app._get_current_object()
     monitor = threading.Thread(
         target  = monitor_makemkv_progress,
-        args    = (app, rawpath, progress_log(job), {int(track.track_number): int(track.track_id) for track in job.tracks}, stop_event),
+        args    = (app, int(job.job_id), rawpath, stop_event, None),
         daemon  = True,
     )
     monitor.start()
@@ -893,8 +893,7 @@ def process_single_track(job : Job, track : Track, rawpath : str):
     app = current_app._get_current_object()
     monitor = threading.Thread(
         target  = monitor_makemkv_progress,
-        # single track only reads track_number 0, bind it to the current track.track_id
-        args    = (app, rawpath, progress_log(job), {0: int(track.track_id)}, stop_event),
+        args    = (app, int(job.job_id), rawpath, stop_event, int(track.track_id)),  # explictly set track_id
         daemon  = True,
     )
     monitor.start()
@@ -1343,7 +1342,7 @@ class MakeMKVOutputChecker:
         return self.data
 
 
-def run(options, select, track: Track = None):
+def run(options, select, track: Optional[Track] = None):
     """
     Run makemkv with input cli options and yield selected messages
 
@@ -1462,34 +1461,40 @@ def manual_trackselect_wait(job) -> bool:
 
     return user_ready
 
-def monitor_makemkv_progress(app, rawpath : str, progress_file : str, track_ids : dict[int, int], stop_event : threading.Event):
-    offset          : int = os.path.getsize(progress_file) if os.path.isfile(progress_file) else 0
-    last_progress   : int = -1
-    current_track   : Optional[Track] = None
-    prev_track      : Optional[Track] = None
-    pending         : str = ""
-    tracks          : dict[int, Track] = {}
-
-    def get_track(track_number) -> Optional[Track]:
-        #logging.info(f"Progress monitor: resolving MakeMKV track #{track_number}")
-        #logging.info(f"Progress monitor: available track IDs: {track_ids}")
-
-        track_id = track_ids.get(track_number)
-        if track_id is None:
-            logging.warning(f"No database track found for MakeMKV track_number #{track_number}")
-            return None
-
-        track : Track = tracks.get(track_id)
-        if track is None:
-            track = db.session.get(Track, track_id)
-            if track is not None:
-                tracks[track_id] = track # cache Track object to avoid repeated database queries
-
-        #logging.info(f"Progress monitor: resolved track #{track_number}: {track}")
-        return track
+def monitor_makemkv_progress(app, job_id: int, rawpath : str, stop_event : threading.Event, single_track_id : Optional[int] = None):
+    job                     : Optional[Job] = None
+    last_progress           : int = -1
+    current_track_number    : Optional[int] = None
+    prev_track              : Optional[Track] = None
+    pending                 : str = ""
+    tracks                  : dict[int, Track] = {}
 
     with app.app_context():
         try:
+            job = db.session.get(Job, job_id)
+            if job is None:
+                logging.error(f"Progress monitor: Job #{job_id} not found")
+                return
+
+            # map MakeMKV track numbers to Track objects
+            # in manual mode 0 = track
+            if single_track_id is not None: # manual mode
+                track = next((t for t in job.tracks if int(t.track_id) == single_track_id), None)
+                if track is None:
+                    logging.error(f"Progress monitor: Track #{single_track_id} not found in job #{job_id}")
+                    return
+                tracks[0] = track # single MakeMKV always report track number 0
+            else:
+                tracks = {int(track.track_number): track for track in job.tracks}
+
+            if not tracks:
+                logging.error(f"Progress monitor: No tracks found for job #{job_id}")
+                return
+
+            # find lof file
+            progress_file = progress_log(job)
+            offset : int = os.path.getsize(progress_file) if os.path.isfile(progress_file) else 0
+
             while True:
                 if os.path.isfile(progress_file):
                     size: int = os.path.getsize(progress_file)
@@ -1514,25 +1519,27 @@ def monitor_makemkv_progress(app, rawpath : str, progress_file : str, track_ids 
 
                             if line.startswith("PRGT:"):
                                 logging.info(f"MakeMKV task: {line.strip()}")
-                                current_track = None
+                                current_track_number = None
                                 last_progress = -1
                                 continue
 
                             # find current track-number and match to a track object
                             match = re.match(r'PRGC:(\d+),(\d+),"([^"]*)"', line)
                             if match:
-                                code            : int = int(match.group(1))
-                                track_number    : int = int(match.group(2))
-                                operation = match.group(3)
+                                _code            : int = int(match.group(1))
+                                _track_number    : int = int(match.group(2))
+                                _operation = match.group(3)
 
-                                logging.info(f"MakeMKV operation: {code}, track={track_number}, {operation}")
+                                logging.info(f"MakeMKV operation: {_code}, track={_track_number}, {_operation}")
+                                job.operation_stage = _operation
+                                job.operation_progress = 0
 
-                                current_track = None
+                                current_track_number = None
                                 last_progress = -1
 
-                                if operation in ("Saving to MKV file"):
-                                    current_track = track_number
-                                    track = get_track(current_track)
+                                if _operation in ("Saving to MKV file"):
+                                    current_track_number = _track_number
+                                    track = tracks.get(current_track_number)
 
                                     if track is None:
                                         logging.info(f"No track found...")
@@ -1545,25 +1552,37 @@ def monitor_makemkv_progress(app, rawpath : str, progress_file : str, track_ids 
 
                                     if track.status != TrackState.TRACK_RIPPING:
                                         track.status = TrackState.TRACK_RIPPING
-                                        db.session.commit()
 
+                                db.session.commit()
                                 continue
 
                             # track progress
                             match = re.match(r"PRGV:(\d+),(\d+),(\d+)", line)
-                            if match and current_track is not None:
-                                track = get_track(current_track)
-         
-                                if track is None:
-                                    logging.info(f"No track found...")
+                            if match:
+                                # explicitly cast to an int to force rounded percentages
+                                # and less database traffic, lose some precision
+                                _progress = int(percentage(match.group(1), match.group(3)))
+                                update_progress = _progress != last_progress
+
+                                if not update_progress:
                                     continue
 
-                                progress = int(percentage(match.group(1), match.group(3)))
-                                if progress != last_progress:
-                                    track.set_makemkv_progress(progress)
-                                    db.session.commit()
-                                    logging.info(f"MakeMKV progress for track {current_track}: {progress}%")
-                                    last_progress = progress
+                                last_progress = _progress
+
+                                # update job progress
+                                job.operation_progress = _progress
+                                db.session.commit()
+
+                                # update track progress
+                                if current_track_number is not None:
+                                    track = tracks.get(current_track_number)
+            
+                                    if track is None:
+                                        logging.info(f"No track found...")
+                                        continue
+
+                                    track.set_makemkv_progress(_progress)
+                                    logging.info(f"MakeMKV progress for track {current_track_number}: {_progress}%")
 
                 if stop_event.wait(0.25):
                     break
@@ -1573,7 +1592,14 @@ def monitor_makemkv_progress(app, rawpath : str, progress_file : str, track_ids 
 
         finally:
             try:
+                # reset operation status
+                if job is not None:
+                    job.operation_stage = ""
+                    job.operation_progress = 0
+                    db.session.commit()
+                    
                 if prev_track is not None:
                     confirm_track_saved(prev_track, rawpath)
+
             finally:
-                db.session.remove()
+                db.session.remove()#
