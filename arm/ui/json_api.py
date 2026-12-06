@@ -32,27 +32,29 @@ def get_unseen_notifications():
     return notification
 
 
-def serialize_job_results(jobs):
+def serialize_job_results(jobs : list[Job]):
     """Serialize jobs using the same format as the existing JSON API."""
     job_results = {}
 
     for i, job in enumerate(jobs):
         result = {}
 
-        tracks = job.tracks.all()
+        tracks: list[Track] = job.tracks.all()
         
         result['tracks'] = [
 			{
-				'track_id': track.track_id,
-				'track_number': track.track_number,
-				'filename': track.filename,
-				'length': track.length,
-				'fps': track.fps,
-				'aspect_ratio': track.aspect_ratio,
-				'main_feature': track.main_feature,
-				'status': track.status,
-				'ripped': track.ripped,
-				'process': track.process,
+				'track_id'          : track.track_id,
+				'track_number'      : track.track_number,
+				'filename'          : track.filename,
+				'length'            : track.length,
+				'fps'               : track.fps,
+				'aspect_ratio'      : track.aspect_ratio,
+				'main_feature'      : track.main_feature,
+				'status'            : track.status,
+				'ripped'            : track.ripped,
+				'process'           : track.process,
+                'move_progress'     : track.move_progress,
+                'makemkv_progress'  : track.makemkv_progress
 			}
 			for track in tracks
 		]

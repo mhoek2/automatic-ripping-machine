@@ -54,7 +54,7 @@ export function jobHasProgress(job) {
         status = true;
     }
     // MakeMKV has the disc and should be outputting stage and eta
-    if (job_status === JobState.VIDEO_RIPPING && job.stage) {
+    if (job_status === JobState.VIDEO_RIPPING) {
         status = true;
     }
     // abcde is ripping the audio disc and is outputting stage and eta
@@ -66,6 +66,27 @@ export function jobHasProgress(job) {
     }
 
     return status;
+}
+
+export function getJobTrackTotalProgress(job) {
+    const job_status = job?.status.toLowerCase();
+    const tracks = job.tracks || [];
+
+    let num_tracks_active = -1;
+
+    switch (job_status) {
+        case JobState.VIDEO_RIPPING:
+            num_tracks_active = tracks.filter(track => track?.ripped || track?.status === TrackState.TRACK_RIPPING).length;
+            break;
+        case JobState.POSTPROCESSING_MOVING:
+            num_tracks_active = tracks.filter(track => parseInt(track?.move_progress) >= 1).length;
+            break;
+    }
+
+    return {
+        'num_tracks'        : tracks.filter(track => track?.process).length,
+        'num_tracks_active' : num_tracks_active,
+    }
 }
 
 export function getStatusClass(job) {
@@ -303,6 +324,8 @@ export function renderJobPipeline(job) {
 export function renderProgress(job) {
     if (!jobHasProgress(job)) return '';
 
+    const tracks_progress = getJobTrackTotalProgress(job);
+
     return `
         <div class="job-progress" data-job-status="${job.status}">
             <div class="job-progress-header">
@@ -313,7 +336,11 @@ export function renderProgress(job) {
                 <div id="job_progress_bar" class="progress-value" style="width:${job.progress_round}%"></div>
             </div>
             <div class="job-progress-meta">
-                <span id="_eta">ETA ${job.eta || 'Unknown'}</span>
+                <span id="_eta">
+                    ${ tracks_progress.num_tracks_active >= 0 ? `
+                        (${tracks_progress.num_tracks_active}/${tracks_progress.num_tracks})
+                    ` : ''} <!--ETA ${job.eta || 'Unknown'}-->
+                </span>
                 ${job.status === 'transcoding' ? `
                     <span id="job_cur_fps">${job.cur_fps || 0} FPS</span>
                     <span id="job_avg_fps">AVG ${job.avg_fps || 0} FPS</span>
