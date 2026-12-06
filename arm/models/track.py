@@ -4,12 +4,15 @@ import logging
 from arm.ui import db
 
 class TrackState(str, enum.Enum):
-    TRACK_SUCCESS   = "success"
-    TRACK_FAILURE   = "fail"
-    TRACK_WAITING   = "waiting"
-    TRACK_RIPPING   = "ripping"
-    TRACK_RIPPED    = "ripped"
-    TRACK_SKIPPED   = "skipped"
+    TRACK_SUCCESS       = "success"
+    TRACK_FAILURE       = "fail"
+    TRACK_WAITING       = "waiting"
+    TRACK_RIPPING       = "ripping"
+    TRACK_RIPPED        = "ripped"
+    TRACK_SKIPPED       = "skipped"
+    TRACK_TRANSCODING   = "transcoding"
+    TRACK_TRANSCODED    = "transcoded"
+    TRACK_MOVING        = "moving"
     
 class Track(db.Model):
     """Holds all the individual track details for each job."""

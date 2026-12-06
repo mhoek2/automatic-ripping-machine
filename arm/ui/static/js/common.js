@@ -5,12 +5,15 @@ export const JOB_LIST_CONTAINER = '#joblist';
 
 // arm/models/track.py
 export const TrackState = Object.freeze({
-    TRACK_SUCCESS	: 'success',
-    TRACK_FAILURE	: 'fail',
-    TRACK_WAITING	: 'waiting',
-    TRACK_RIPPING	: 'ripping',
-    TRACK_RIPPED 	: 'ripped',
-    TRACK_SKIPPED	: 'skipped'
+    TRACK_SUCCESS       : 'success',
+    TRACK_FAILURE       : 'fail',
+    TRACK_WAITING       : 'waiting',
+    TRACK_RIPPING       : 'ripping',
+    TRACK_RIPPED        : 'ripped',
+    TRACK_SKIPPED       : 'skipped',
+    TRACK_TRANSCODING   : 'transcoding',
+    TRACK_TRANSCODED    : 'transcoded',
+    TRACK_MOVING        : 'moving'
 })
 
 // arm/models/job.py

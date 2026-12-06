@@ -26,7 +26,7 @@ from arm.ripper.ProcessHandler import arm_subprocess
 from arm.ui import db  # needs to be imported before models
 from arm.models.job import Job, JobState
 from arm.models.notifications import Notifications
-from arm.models.track import Track
+from arm.models.track import Track, TrackState
 from arm.models.user import User
 from arm.models.system_drives import SystemDrives
 from arm.ripper import apprise_bulk
@@ -425,6 +425,8 @@ def move_files_main(job : Job, old_file : str , new_file : str , base_path : str
     :return: None
     """
     if os.path.isfile(new_file):
+        track.status = TrackState.TRACK_SUCCESS # sure?
+        track.set_move_progress(100)
         logging.info(f"File: {new_file} already exists. Not moving.")
         return
 
@@ -441,6 +443,11 @@ def move_files_main(job : Job, old_file : str , new_file : str , base_path : str
         # update job progress
         job.operation_stage = "Moving"
         job.operation_progress = 0
+
+        # set track status
+        if track is not None:
+            track.status = TrackState.TRACK_MOVING
+            
         db.session.commit()
 
         # same filesystem (fast)
@@ -458,16 +465,20 @@ def move_files_main(job : Job, old_file : str , new_file : str , base_path : str
                 logging.warning(f"Progress move failed, falling back to shutil.move(): {error}")
                 shutil.move(actual_old_file, new_file)
 
+        if track is not None:
+            track.status = TrackState.TRACK_SUCCESS
+            track.set_move_progress(100)
+
     except Exception as error:
         logging.error(f"Unable to move '{actual_old_file}' to '{base_path}' - Error: {error}")
+
+        if track is not None:
+            track.status = TrackState.TRACK_FAILED
 
     finally:
         # update job progress
         job.operation_stage = ""
         job.operation_progress = 0
-
-        if track is not None:
-            track.set_move_progress(100)
 
         db.session.commit()
 

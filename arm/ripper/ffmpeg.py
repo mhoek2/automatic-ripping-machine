@@ -11,8 +11,8 @@ import arm.config.config as cfg
 
 from arm.ripper import utils
 from arm.ui import app, db  # noqa E402
-from arm.models.job import JobState
-from arm.models.track import TrackState
+from arm.models.job import Job, JobState
+from arm.models.track import Track, TrackState
 
 PROCESS_COMPLETE = "FFMPEG processing complete"
 
@@ -210,7 +210,7 @@ def evaluate_and_register_tracks(tracks, job):
                         "FFmpeg")
 
 
-def ffmpeg_main_feature(src_path, out_path, job):
+def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
     """
     Process dvd with main_feature enabled.\n\n
     :param src_path: Path to source for ffmpeg (dvd or files)\n
@@ -244,17 +244,21 @@ def ffmpeg_main_feature(src_path, out_path, job):
 
     # Ensuring the filenames are all in sync
     track.filename = track.orig_filename = filename
+    track.status = TrackState.TRACK_TRANSCODING
     db.session.commit()
 
     try:
         # Create the output directory if it doesn't exist
         subprocess.check_output((f"mkdir -p {shlex.quote(out_path)} "
                                  f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
+
         # Transcode the main feature
         run_transcode_cmd(src_path, out_file_path, job)
         logging.info("FFMPEG call successful")
-        # Update the status of the job as succeeded
-        track.status = TrackState.TRACK_SUCCESS
+        
+        # Update the status of the job as transcoded
+        track.status = TrackState.TRACK_TRANSCODED
+   
     except subprocess.CalledProcessError as ffmpeg_error:
         err = f"Call to FFMPEG failed with code: {ffmpeg_error.returncode}"
         logging.error(err)
@@ -269,7 +273,7 @@ def ffmpeg_main_feature(src_path, out_path, job):
     db.session.commit()
 
 
-def ffmpeg_all(src_path, base_path, job):
+def ffmpeg_all(src_path : str, base_path : str, job : Job) -> None:
     """
     Process all titles on the dvd\n
     :param srcpath: Path to source for FFmpeg (dvd or files)\n
@@ -310,12 +314,16 @@ def ffmpeg_all(src_path, base_path, job):
             logging.info(f"Transcoding title {track.track_number} to {shlex.quote(out_file_path)}")
 
             track.filename = track.orig_filename = out_file_name
+            track.status = TrackState.TRACK_TRANSCODING
             db.session.commit()
 
             try:
                 # Transcode the title
                 run_transcode_cmd(src_path, out_file_path, job)
-                track.status = TrackState.TRACK_SUCCESS
+                
+                # Update the status of the job as transcoded
+                track.status = TrackState.TRACK_TRANSCODED
+        
             except subprocess.CalledProcessError as ff_error:
                 err = f"FFMPEG encoding of title {track.track_number} failed with code: {ff_error.returncode}"
                 logging.error(err)
@@ -330,51 +338,51 @@ def ffmpeg_all(src_path, base_path, job):
     logging.debug(f"\n\r{job.pretty_table()}")
 
 
-def ffmpeg_default(src_path, base_path, job):
-    """
-    Process all mkv files in a directory.\n\n
-    :param src_path: Path to source for ffmpeg (dvd or files)\n
-    :param base_path: Path where ffmpeg will save trancoded files\n
-    :param job: Disc object\n
-    :return: None
-    """
-    # Wait until there is a spot to transcode (if amount of simultaneous transcodes are limited)
-    job.status = "waiting_transcode"
-    db.session.commit()
-    ffmpeg_sleep_check(job)
-    job.status = "transcoding"
-    db.session.commit()
+# def ffmpeg_default(src_path, base_path, job):
+#     """
+#     Process all mkv files in a directory.\n\n
+#     :param src_path: Path to source for ffmpeg (dvd or files)\n
+#     :param base_path: Path where ffmpeg will save trancoded files\n
+#     :param job: Disc object\n
+#     :return: None
+#     """
+#     # Wait until there is a spot to transcode (if amount of simultaneous transcodes are limited)
+#     job.status = "waiting_transcode"
+#     db.session.commit()
+#     ffmpeg_sleep_check(job)
+#     job.status = "transcoding"
+#     db.session.commit()
 
-    # This will fail if the directory raw gets deleted
-    for file in os.listdir(src_path):
-        src_path_name = os.path.join(src_path, file)
-        dest_file = os.path.splitext(file)[0]
+#     # This will fail if the directory raw gets deleted
+#     for file in os.listdir(src_path):
+#         src_path_name = os.path.join(src_path, file)
+#         dest_file = os.path.splitext(file)[0]
 
-        # MakeMKV always saves in mkv we need to update the db with the new filename
-        logging.debug(dest_file + ".mkv")
-        job_current_track = job.tracks.filter_by(filename=dest_file + ".mkv")
-        track = None
+#         # MakeMKV always saves in mkv we need to update the db with the new filename
+#         logging.debug(dest_file + ".mkv")
+#         job_current_track = job.tracks.filter_by(filename=dest_file + ".mkv")
+#         track = None
 
-        # Generating the destination filename and updating the db
-        for track in job_current_track:
-            logging.debug("filename: " + track.filename)
-            track.orig_filename = track.filename
-            track.filename = dest_file + "." + cfg.arm_config["DEST_EXT"]
-            logging.debug("UPDATED filename: " + track.filename)
-            db.session.commit()
-        file_name = os.path.join(base_path, dest_file + "." + cfg.arm_config["DEST_EXT"])
-        out_file_path = os.path.join(base_path, file_name)
-        logging.info(f"Transcoding file {shlex.quote(file)} to {shlex.quote(out_file_path)}")
+#         # Generating the destination filename and updating the db
+#         for track in job_current_track:
+#             logging.debug("filename: " + track.filename)
+#             track.orig_filename = track.filename
+#             track.filename = dest_file + "." + cfg.arm_config["DEST_EXT"]
+#             logging.debug("UPDATED filename: " + track.filename)
+#             db.session.commit()
+#         file_name = os.path.join(base_path, dest_file + "." + cfg.arm_config["DEST_EXT"])
+#         out_file_path = os.path.join(base_path, file_name)
+#         logging.info(f"Transcoding file {shlex.quote(file)} to {shlex.quote(out_file_path)}")
 
-        # Actually transcoding the file to the output location
-        try:
-            run_transcode_cmd(src_path_name, out_file_path, job)
-            logging.info("Transcode succeeded")
-        except subprocess.CalledProcessError as e:
-            logging.error(f"Transcode failed: {e}")
+#         # Actually transcoding the file to the output location
+#         try:
+#             run_transcode_cmd(src_path_name, out_file_path, job)
+#             logging.info("Transcode succeeded")
+#         except subprocess.CalledProcessError as e:
+#             logging.error(f"Transcode failed: {e}")
 
-    logging.info(PROCESS_COMPLETE)
-    logging.debug(f"\n\r{job.pretty_table()}")
+#     logging.info(PROCESS_COMPLETE)
+#     logging.debug(f"\n\r{job.pretty_table()}")
 
 
 def get_track_info(src_path, job):
@@ -403,7 +411,7 @@ def get_track_info(src_path, job):
     evaluate_and_register_tracks(tracks, job)
 
 
-def ffmpeg_mkv(src_path, base_path, job):
+def ffmpeg_mkv(src_path : str, base_path : str, job : Job) -> None:
     """
     Process all mkv files in a directory.\n\n
     :param src_path: Path to source for FFmpeg (dvd or files)\n
@@ -424,14 +432,30 @@ def ffmpeg_mkv(src_path, base_path, job):
         dest_file = os.path.splitext(files)[0]
         # MakeMKV always saves in mkv we need to update the db with the new filename
         logging.debug(dest_file + ".mkv")
-        job_current_track = job.tracks.filter_by(filename=dest_file + ".mkv")
-        track = None
-        # Generating the destination filename and updating the db
-        for track in job_current_track:
+
+        # why fetch multiple, and do for loop below? .mkv files should be unique?
+        # job_current_track = job.tracks.filter_by(filename=dest_file + ".mkv")
+        # track = None
+        # # Generating the destination filename and updating the db
+        # for track in job_current_track:
+        #     logging.debug("filename: " + track.filename)
+        #     track.orig_filename = track.filename
+        #     track.filename = dest_file + "." + cfg.arm_config["DEST_EXT"]
+        #     logging.debug("UPDATED filename: " + track.filename)
+        #     db.session.commit()
+
+
+        # Find the track by its original filename (.mkv files should be unique per job)
+        track : Track = job.tracks.filter_by(filename=dest_file + ".mkv").first()
+
+        if track is not None:
             logging.debug("filename: " + track.filename)
             track.orig_filename = track.filename
             track.filename = dest_file + "." + cfg.arm_config["DEST_EXT"]
             logging.debug("UPDATED filename: " + track.filename)
+            
+            # Update the status of the track as transcoding
+            track.status = TrackState.TRACK_TRANSCODING
             db.session.commit()
 
         # Use filename relative to basepath
@@ -444,15 +468,18 @@ def ffmpeg_mkv(src_path, base_path, job):
             # Making the output directory if it doesn't exist
             subprocess.check_output((f"mkdir -p {shlex.quote(base_path)} "
                                      f"&& chmod -R 777 {shlex.quote(base_path)}"), shell=True)
-
+                
             # Actually transcoding the file to the output location & updating the db with the status
             run_transcode_cmd(src_files_path, file_path_name, job)
             logging.info("FFmpeg call successful")
+            
             if track is not None:
-                track.status = TrackState.TRACK_SUCCESS
+                # Update the status of the track as transcoded
+                track.status = TrackState.TRACK_TRANSCODED
                 db.session.commit()
             else:
                 logging.debug("No matching DB track found to mark success")
+
         except subprocess.CalledProcessError as ff_error:
             err = f"Call to FFmpeg failed with code: {ff_error.returncode}"
             logging.error(err)

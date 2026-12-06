@@ -262,9 +262,20 @@ class Feeder:
 
     def stage_transcoding(self, duration : float ):
         self.__append_jobfile("INFO", "HandBrake: Reading source")
-        for progress in (12.5, 37.5, 62.5, 100):
-            self.__append_jobfile("INFO", f"HandBrake: Encoding: {progress}%")
-            time.sleep(1.5)
+
+        for track in self.tracks:
+            if not track.process:
+                continue
+
+            track.status = TrackState.TRACK_TRANSCODING
+            db.session.commit()
+            
+            for progress in (12.5, 37.5, 62.5, 100):
+                self.__append_jobfile("INFO", f"HandBrake: Encoding: {progress}%")
+                time.sleep(1.5)
+
+            track.status = TrackState.TRACK_TRANSCODED
+            db.session.commit()
 
         if self.config.NOTIFY_TRANSCODE:
             self._job_notificaton(self.job, f"{self.job.title} {constants.TRANSCODE_COMPLETE}")

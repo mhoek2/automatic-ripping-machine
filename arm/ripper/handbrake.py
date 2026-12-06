@@ -8,15 +8,17 @@ import re
 import shlex
 import arm.config.config as cfg
 
+from typing import Optional
+
 from arm.ripper import utils
 from arm.ui import app, db  # noqa E402
 from arm.models.job import JobState
-from arm.models.track import TrackState
+from arm.models.track import Track, TrackState
 
 PROCESS_COMPLETE = "Handbrake processing complete"
 
 
-def run_handbrake_command(cmd, track=None, track_number=None):
+def run_handbrake_command(cmd : str, track : Optional[Track] = None, track_number : Optional[int] = None) -> str:
     """
     Execute a HandBrake command and handle errors consistently.
 
@@ -29,14 +31,21 @@ def run_handbrake_command(cmd, track=None, track_number=None):
     logging.debug(f"Sending command: {cmd}")
 
     try:
+        if track is not None:
+            track.status = TrackState.TRACK_TRANSCODING
+            db.session.commit()
+        
         hand_brake_output = subprocess.check_output(
             cmd,
             shell=True
         ).decode("utf-8")
         logging.debug(f"Handbrake exit code: {hand_brake_output}")
-        if track:
-            track.status = TrackState.TRACK_SUCCESS
+        
+        if track is not None:
+            track.status = TrackState.TRACK_TRANSCODED
+            
         return hand_brake_output
+    
     except subprocess.CalledProcessError as hb_error:
         if track_number:
             err = f"Handbrake encoding of title {track_number} failed with code: {hb_error.returncode}" \
@@ -44,9 +53,11 @@ def run_handbrake_command(cmd, track=None, track_number=None):
         else:
             err = f"Call to handbrake failed with code: {hb_error.returncode}({hb_error.output})"
         logging.error(err)
-        if track:
+        
+        if track is not None:
             track.status = TrackState.TRACK_FAILURE
             track.error = err
+
         raise subprocess.CalledProcessError(hb_error.returncode, cmd)
 
 
