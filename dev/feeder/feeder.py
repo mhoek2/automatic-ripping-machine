@@ -365,7 +365,10 @@ class Feeder:
         # Bypass ARM's Job.__init__() because it probes real hardware.
         # class_manager.new_instance() still creates a properly
         # SQLAlchemy-instrumented instance.
-        job = class_mapper(Job).class_manager.new_instance()
+        job : Job = class_mapper(Job).class_manager.new_instance()
+        job.get_pid(); # set pid and hash
+
+        logging.info(f"Starting job thread with pid: {job.pid} - {job.pid_hash}")
 
         now = datetime.now()
         finished = self.status in (
@@ -415,8 +418,6 @@ class Feeder:
 
         job.ejected = self.status == JobState.SUCCESS.value
         job.updated = False
-        job.pid = 1
-        job.pid_hash = 1
         job.is_iso = False
         job.manual_start = False
         job.manual_mode = False if self.drive.drive_mode == "auto" else True
