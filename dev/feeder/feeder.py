@@ -267,6 +267,13 @@ class Feeder:
             if not track.process:
                 continue
 
+            track.status = TrackState.TRACK_WAITING.value
+        db.session.commit()
+
+        for track in self.tracks:
+            if not track.process:
+                continue
+
             track.status = TrackState.TRACK_TRANSCODING
             db.session.commit()
             

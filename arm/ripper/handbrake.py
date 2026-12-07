@@ -12,7 +12,7 @@ from typing import Optional
 
 from arm.ripper import utils
 from arm.ui import app, db  # noqa E402
-from arm.models.job import JobState
+from arm.models.job import Job, JobState
 from arm.models.track import Track, TrackState
 
 PROCESS_COMPLETE = "Handbrake processing complete"
@@ -31,33 +31,15 @@ def run_handbrake_command(cmd : str, track : Optional[Track] = None, track_numbe
     logging.debug(f"Sending command: {cmd}")
 
     try:
-        if track is not None:
-            track.status = TrackState.TRACK_TRANSCODING
-            db.session.commit()
-        
         hand_brake_output = subprocess.check_output(
             cmd,
             shell=True
         ).decode("utf-8")
         logging.debug(f"Handbrake exit code: {hand_brake_output}")
         
-        if track is not None:
-            track.status = TrackState.TRACK_TRANSCODED
-            
         return hand_brake_output
     
     except subprocess.CalledProcessError as hb_error:
-        if track_number:
-            err = f"Handbrake encoding of title {track_number} failed with code: {hb_error.returncode}" \
-                  f"({hb_error.output})"
-        else:
-            err = f"Call to handbrake failed with code: {hb_error.returncode}({hb_error.output})"
-        logging.error(err)
-        
-        if track is not None:
-            track.status = TrackState.TRACK_FAILURE
-            track.error = err
-
         raise subprocess.CalledProcessError(hb_error.returncode, cmd)
 
 
@@ -111,41 +93,72 @@ def handbrake_sleep_check(job):
     utils.database_updater({"status": JobState.TRANSCODE_ACTIVE.value}, job)
 
 
-def handbrake_main_feature(srcpath, basepath, logfile, job):
+def handbrake_main_feature(src_path : str, out_path : str, logfile : str, job : Job) -> None:
     """
     Process dvd with main_feature enabled.\n\n
-    :param srcpath: Path to source for HB (dvd or files)\n
-    :param basepath: Path where HB will save trancoded files\n
+    :param src_path: Path to source for HB (dvd or files)\n
+    :param out_path: Path where HB will save trancoded files\n
     :param logfile: Logfile for HB to redirect output to\n
     :param job: Disc object\n
     :return: None
     """
     handbrake_sleep_check(job)
-    logging.info("Starting DVD Movie main_feature processing")
+    logging.info("Starting DVD Movie main_feature processing using Handbrake")
+    logging.debug(f"\n\r{job.pretty_table()}")
 
-    filename = job.title + "." + cfg.arm_config["DEST_EXT"]
-    filepathname = os.path.join(basepath, filename)
-    logging.info(f"Ripping title main_feature to {shlex.quote(filepathname)}")
+    # Get info about the tracks on the disk and add that info to the job
+    get_track_info(src_path, job)
 
-    get_track_info(srcpath, job)
+    # Mark all tracks as skipped initially
+    # only main feature will be transcoded
+    for track in job.tracks:
+        track.status = TrackState.TRACK_SKIPPED
+    db.session.commit()
 
+    # Getting the main feature track, selecting based on the info just gathered
     track = job.tracks.filter_by(main_feature=True).first()
     if track is None:
         msg = "No main feature found by Handbrake. Turn main_feature to false in arm.yml and try again."
         logging.error(msg)
         raise RuntimeError(msg)
 
-    track.filename = track.orig_filename = filename
+    # Prepare output filename
+    out_file_name = f"{job.title}.{cfg.arm_config['DEST_EXT']}"
+    out_file_path = os.path.join(out_path, out_file_name)
+
+    # Ensuring the filenames are all in sync
+    track.filename  = track.orig_filename = out_file_name
+    track.status    = TrackState.TRACK_TRANSCODING
     db.session.commit()
 
+    logging.info(f"Transcoding title {track.track_number} to {shlex.quote(out_file_path)}")
+
+    # Handbrake preset settings
     hb_args, hb_preset = correct_hb_settings(job)
-    cmd = build_handbrake_command(srcpath, filepathname, hb_preset, hb_args, logfile, main_feature=True)
+
+    cmd = build_handbrake_command(src_path, out_file_path, hb_preset, hb_args, logfile, main_feature=True)
 
     try:
+        # Create the output directory if it doesn't exist
+        subprocess.check_output((f"mkdir -p {shlex.quote(out_path)} "
+                                 f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
+
+        # Transcode the main feature
         run_handbrake_command(cmd, track)
         logging.info("Handbrake call successful")
+
+        # Update the status of the job as transcoded
+        track.status = TrackState.TRACK_TRANSCODED
+        
     except subprocess.CalledProcessError as error:
-        raise utils.RipperException(track.error) from error
+        encoder = "Handbrake"
+        err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
+        logging.error(err)
+
+        track.status = TrackState.TRACK_FAILURE
+        track.error = err
+        db.session.commit()
+        raise utils.RipperException(err) from error
 
     logging.info(PROCESS_COMPLETE)
     logging.debug(f"\n\r{job.pretty_table()}")
@@ -153,60 +166,91 @@ def handbrake_main_feature(srcpath, basepath, logfile, job):
     db.session.commit()
 
 
-def handbrake_all(srcpath, basepath, logfile, job):
+def handbrake_all(src_path : str, out_path : str, logfile : str, job : Job) -> None:
     """
     Process all titles on the dvd\n
-    :param srcpath: Path to source for HB (dvd or files)\n
-    :param basepath: Path where HB will save trancoded files\n
+    :param src_path: Path to source for HB (dvd or files)\n
+    :param out_path: Path where HB will save trancoded files\n
     :param logfile: Logfile for HB to redirect output to\n
     :param job: Disc object\n
     :return: None
     """
     handbrake_sleep_check(job)
     logging.info("Starting BluRay/DVD transcoding - All titles")
+    logging.debug(f"\n\r{job.pretty_table()}")
 
+    # Handbrake preset settings
     hb_args, hb_preset = correct_hb_settings(job)
-    get_track_info(srcpath, job)
+
+    get_track_info(src_path, job)
 
     logging.debug(f"Total number of tracks is {job.no_of_titles}")
 
+    # check which tracks to transcode or skip
     for track in job.tracks:
-        # Don't raise error if we past max titles, skip and continue till HandBrake finishes
+        track.status = TrackState.TRACK_SKIPPED
+
         if int(track.track_number) > job.no_of_titles:
             continue
         if track.length < int(cfg.arm_config["MINLENGTH"]):
-            # too short
             logging.info(f"Track #{track.track_number} of {job.no_of_titles}. "
                          f"Length ({track.length}) is less than minimum length ({cfg.arm_config['MINLENGTH']}). "
                          f"Skipping...")
+            continue
+
         elif track.length > int(cfg.arm_config["MAXLENGTH"]):
-            # too long
             logging.info(f"Track #{track.track_number} of {job.no_of_titles}. "
                          f"Length ({track.length}) is greater than maximum length ({cfg.arm_config['MAXLENGTH']}). "
                          f"Skipping...")
-        else:
-            # just right
-            logging.info(f"Processing track #{track.track_number} of {job.no_of_titles}. "
-                         f"Length is {track.length} seconds.")
+            continue
 
-            track.filename = track.orig_filename = f"title_{track.track_number}.{cfg.arm_config['DEST_EXT']}"
-            filepathname = os.path.join(basepath, track.filename)
+        track.status = TrackState.TRACK_WAITING
 
-            logging.info(f"Transcoding title {track.track_number} to {shlex.quote(filepathname)}")
+    db.session.commit()
 
+    for track in job.tracks:
+        # only waiting tracks need to be transcoded
+        if track.status != TrackState.TRACK_WAITING:
+            continue
+    
+        # just right
+        logging.info(f"Processing track #{track.track_number} of {job.no_of_titles}. "
+                        f"Length is {track.length} seconds.")
+
+        out_file_name = f"title_{track.track_number}.{cfg.arm_config['DEST_EXT']}"
+        out_file_path = os.path.join(out_path, out_file_name)
+
+        track.filename  = track.orig_filename = out_file_name
+        track.status    = TrackState.TRACK_TRANSCODING
+        db.session.commit()
+
+        logging.info(f"Transcoding title {track.track_number} to {shlex.quote(out_file_path)}")
+
+        cmd = build_handbrake_command(src_path, out_file_path, hb_preset, hb_args, logfile,
+                                        track_number=track.track_number)
+        try:
+            # Making the output directory if it doesn't exist
+            subprocess.check_output((f"mkdir -p {shlex.quote(out_path)} "
+                                     f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
+
+            run_handbrake_command(cmd, track, track.track_number)
+            logging.info("HandBrake call successful")
+            
+            # Update the status of the job as transcoded
+            track.status = TrackState.TRACK_TRANSCODED
+
+        except subprocess.CalledProcessError as error:
+            encoder = "HandBrake"
+            err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
+            logging.error(err)
+
+            track.status = TrackState.TRACK_FAILURE
+            track.error = err
             db.session.commit()
+            raise
 
-            cmd = build_handbrake_command(srcpath, filepathname, hb_preset, hb_args, logfile,
-                                          track_number=track.track_number)
-
-            try:
-                run_handbrake_command(cmd, track, track.track_number)
-            except subprocess.CalledProcessError:
-                db.session.commit()
-                raise
-
-            track.ripped = True
-            db.session.commit()
+        track.ripped = True
+        db.session.commit()
 
     logging.info(PROCESS_COMPLETE)
     logging.debug(f"\n\r{job.pretty_table()}")
@@ -229,40 +273,90 @@ def correct_hb_settings(job):
     return hb_args, hb_preset
 
 
-def handbrake_mkv(srcpath, basepath, logfile, job):
+def handbrake_mkv(src_path : str, out_path : str, logfile : str, job : Job) -> None:
     """
     Process all mkv files in a directory.\n\n
-    :param srcpath: Path to source for HB (dvd or files)\n
-    :param basepath: Path where HB will save trancoded files\n
+    :param src_path: Path to source for HB (dvd or files)\n
+    :param out_path: Path where HB will save trancoded files\n
     :param logfile: Logfile for HB to redirect output to\n
     :param job: Disc object\n
     :return: None
     """
-    # Added to limit number of transcodes
     handbrake_sleep_check(job)
     logging.info("Starting Handbrake for MKV files.")
+    logging.debug(f"\n\r{job.pretty_table()}")
+
+    # Mark all tracks as skipped initially
+    for track in job.tracks:
+        track.status = TrackState.TRACK_SKIPPED
+
+    # Match file to track, build a list and set matched tracks to status: waiting
+    # This will fail if the directory raw gets deleted
+    tracks = []
+    for file in os.listdir(src_path):
+        dest_file = os.path.splitext(file)[0]
+        track = job.tracks.filter_by(filename=dest_file + ".mkv").first()
+
+        if track is not None:
+            track.status = TrackState.TRACK_WAITING
+            tracks.append((file, track))
+
+    # Handbrake preset settings
     hb_args, hb_preset = correct_hb_settings(job)
 
-    # This will fail if the directory raw gets deleted
-    for files in os.listdir(srcpath):
-        srcpathname = os.path.join(srcpath, files)
-        destfile = os.path.splitext(files)[0]
+    db.session.commit()
+
+    for file, track in tracks:
+        src_file_path = os.path.join(src_path, file)
+        dest_file = os.path.splitext(file)[0]
+
         # MakeMKV always saves in mkv we need to update the db with the new filename
-        logging.debug(destfile + ".mkv")
-        job_current_track = job.tracks.filter_by(filename=destfile + ".mkv")
-        for track in job_current_track:
-            logging.debug("filename: " + track.filename)
-            track.orig_filename = track.filename
-            track.filename = destfile + "." + cfg.arm_config["DEST_EXT"]
-            logging.debug("UPDATED filename: " + track.filename)
+        logging.debug(dest_file + ".mkv")
+
+        # why fetch multiple, and do for loop below? .mkv files should be unique?
+        # job_current_track = job.tracks.filter_by(filename=destfile + ".mkv")
+        # track = None
+        # # Generating the destination filename and updating the db
+        # for track in job_current_track:
+        #     logging.debug("filename: " + track.filename)
+        #     track.orig_filename = track.filename
+        #     track.filename = destfile + "." + cfg.arm_config["DEST_EXT"]
+        #     logging.debug("UPDATED filename: " + track.filename)
+        #     db.session.commit()
+
+        out_file_name = f"{dest_file}.{cfg.arm_config['DEST_EXT']}"
+        out_file_path = os.path.join(out_path, out_file_name)
+
+        track.orig_filename = track.filename
+        track.filename      = out_file_name
+        track.status        = TrackState.TRACK_TRANSCODING
+        db.session.commit()
+        logging.debug(f"filename: {track.orig_filename} -> {track.filename}")
+
+        logging.info(f"Transcoding file {shlex.quote(file)} to {shlex.quote(out_file_path)}")
+
+        cmd = build_handbrake_command(src_file_path, out_file_path, hb_preset, hb_args, logfile)
+        try:
+            # Making the output directory if it doesn't exist
+            subprocess.check_output((f"mkdir -p {shlex.quote(out_path)} "
+                                     f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
+            
+            run_handbrake_command(cmd)
+            logging.info("HandBrake call successful")
+ 
+            # Update the status of the track as transcoded
+            track.status = TrackState.TRACK_TRANSCODED
             db.session.commit()
-        filename = destfile + "." + cfg.arm_config["DEST_EXT"]
-        filepathname = os.path.join(basepath, filename)
 
-        logging.info(f"Transcoding file {shlex.quote(files)} to {shlex.quote(filepathname)}")
+        except subprocess.CalledProcessError as error:
+            encoder = "HandBrake"
+            err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
+            logging.error(err)
 
-        cmd = build_handbrake_command(srcpathname, filepathname, hb_preset, hb_args, logfile)
-        run_handbrake_command(cmd)
+            track.status = TrackState.TRACK_FAILURE
+            track.error = err
+            db.session.commit()
+            raise utils.RipperException(err) from error
 
     logging.info(PROCESS_COMPLETE)
     logging.debug(f"\n\r{job.pretty_table()}")

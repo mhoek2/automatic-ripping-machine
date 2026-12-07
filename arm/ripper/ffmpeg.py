@@ -218,22 +218,18 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
     :param job: Disc object\n
     :return: None
     """
-    logging.info("Starting DVD Movie main_feature processing")
-    logging.debug("FFMPEG starting: ")
-    logging.debug(f"\n\r{job.pretty_table()}")
-
-    utils.database_updater({'status': "waiting_transcode"}, job)
     ffmpeg_sleep_check(job)
-    logging.debug("Setting job status to 'transcoding'")
-    utils.database_updater({'status': "transcoding"}, job)
-
-    # Prepare output filename
-    filename = os.path.join(job.title + "." + cfg.arm_config["DEST_EXT"])
-    out_file_path = os.path.join(out_path, filename)
-    logging.info(f"Ripping title main_feature to {shlex.quote(out_file_path)}")
+    logging.info("Starting DVD Movie main_feature processing using FFMPEG")
+    logging.debug(f"\n\r{job.pretty_table()}")
 
     # Get info about the tracks on the disk and add that info to the job
     get_track_info(src_path, job)
+
+    # Mark all tracks as skipped initially
+    # only main feature will be transcoded
+    for track in job.tracks:
+        track.status = TrackState.TRACK_SKIPPED
+    db.session.commit()
 
     # Getting the main feature track, selecting based on the info just gathered
     track = job.tracks.filter_by(main_feature=True).first()
@@ -242,11 +238,17 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
         logging.error(msg)
         raise RuntimeError(msg)
 
+    # Prepare output filename
+    out_file_name = f"{job.title}.{cfg.arm_config['DEST_EXT']}"
+    out_file_path = os.path.join(out_path, out_file_name)
+
     # Ensuring the filenames are all in sync
-    track.filename = track.orig_filename = filename
-    track.status = TrackState.TRACK_TRANSCODING
+    track.filename  = track.orig_filename = out_file_name
+    track.status    = TrackState.TRACK_TRANSCODING
     db.session.commit()
 
+    logging.info(f"Transcoding title {track.track_number} to {shlex.quote(out_file_path)}")
+    
     try:
         # Create the output directory if it doesn't exist
         subprocess.check_output((f"mkdir -p {shlex.quote(out_path)} "
@@ -254,18 +256,20 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
 
         # Transcode the main feature
         run_transcode_cmd(src_path, out_file_path, job)
-        logging.info("FFMPEG call successful")
+        logging.info("FFmpeg call successful")
         
         # Update the status of the job as transcoded
         track.status = TrackState.TRACK_TRANSCODED
    
-    except subprocess.CalledProcessError as ffmpeg_error:
-        err = f"Call to FFMPEG failed with code: {ffmpeg_error.returncode}"
+    except subprocess.CalledProcessError as error:
+        encoder = "FFmpeg"
+        err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
         logging.error(err)
+
         track.status = TrackState.TRACK_FAILURE
         track.error = err
         db.session.commit()
-        raise utils.RipperException(err) from ffmpeg_error
+        raise utils.RipperException(err) from error
 
     logging.info(PROCESS_COMPLETE)
     logging.debug(f"\n\r{job.pretty_table()}")
@@ -273,116 +277,88 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
     db.session.commit()
 
 
-def ffmpeg_all(src_path : str, base_path : str, job : Job) -> None:
+def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
     """
     Process all titles on the dvd\n
-    :param srcpath: Path to source for FFmpeg (dvd or files)\n
-    :param basepath: Path where FFmpeg will save trancoded files\n
+    :param src_path: Path to source for FFmpeg (dvd or files)\n
+    :param out_path: Path where FFmpeg will save trancoded files\n
     :param job: Disc object\n
     :return: None
     """
     # Wait until there is a spot to transcode, if a limited amount of transcodes can run at once
     ffmpeg_sleep_check(job)
-    db.session.commit()
     logging.info("Starting BluRay/DVD transcoding - All titles")
+    logging.debug(f"\n\r{job.pretty_table()}")
 
     get_track_info(src_path, job)
 
     logging.debug(f"Total number of tracks is {job.no_of_titles}")
 
+    # check which tracks to transcode or skip
     for track in job.tracks:
-        # Don't raise error if we past max titles, skip and continue till FFMPEG finishes
+        track.status = TrackState.TRACK_SKIPPED
+
         if int(track.track_number) > job.no_of_titles:
             continue
         if track.length < int(cfg.arm_config["MINLENGTH"]):
-            # if track is too short then skip it
             logging.info(f"Track #{track.track_number} of {job.no_of_titles}. "
-                         f"Length ({track.length}) is less than minimum length ({cfg.arm_config['MINLENGTH']}). "
-                         f"Skipping...")
+                        f"Length ({track.length}) is less than minimum length ({cfg.arm_config['MINLENGTH']}). "
+                        f"Skipping...")
+            continue
         elif track.length > int(cfg.arm_config["MAXLENGTH"]):
-            # If track is too long then skip it
             logging.info(f"Track #{track.track_number} of {job.no_of_titles}. "
-                         f"Length ({track.length}) is greater than maximum length ({cfg.arm_config['MAXLENGTH']}). "
-                         f"Skipping...")
-        else:
-            logging.info(f"Processing track #{track.track_number} of {job.no_of_titles}. "
-                         f"Length is {track.length} seconds.")
+                        f"Length ({track.length}) is greater than maximum length ({cfg.arm_config['MAXLENGTH']}). "
+                        f"Skipping...")
+            continue
 
-            out_file_name = f"title_{track.track_number}.{cfg.arm_config['DEST_EXT']}"
-            out_file_path = os.path.join(base_path, out_file_name)
+        track.status = TrackState.TRACK_WAITING
 
-            logging.info(f"Transcoding title {track.track_number} to {shlex.quote(out_file_path)}")
+    db.session.commit()
 
-            track.filename = track.orig_filename = out_file_name
-            track.status = TrackState.TRACK_TRANSCODING
+    for track in job.tracks:
+        # only waiting tracks need to be transcoded
+        if track.status != TrackState.TRACK_WAITING:
+            continue
+
+        # just right
+        logging.info(f"Processing track #{track.track_number} of {job.no_of_titles}. "
+                        f"Length is {track.length} seconds.")
+
+        out_file_name = f"title_{track.track_number}.{cfg.arm_config['DEST_EXT']}"
+        out_file_path = os.path.join(out_path, out_file_name)
+
+        track.filename  = track.orig_filename = out_file_name
+        track.status    = TrackState.TRACK_TRANSCODING
+        db.session.commit()
+
+        logging.info(f"Transcoding title {track.track_number} to {shlex.quote(out_file_path)}")
+
+        try:
+            # Making the output directory if it doesn't exist
+            subprocess.check_output((f"mkdir -p {shlex.quote(out_path)} "
+                                     f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
+
+            run_transcode_cmd(src_path, out_file_path, job)
+            logging.info("FFmpeg call successful")
+
+            # Update the status of the job as transcoded
+            track.status = TrackState.TRACK_TRANSCODED
+    
+        except subprocess.CalledProcessError as error:
+            encoder = "FFmpeg"
+            err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
+            logging.error(err)
+
+            track.status = TrackState.TRACK_FAILURE
+            track.error = err
             db.session.commit()
+            raise
 
-            try:
-                # Transcode the title
-                run_transcode_cmd(src_path, out_file_path, job)
-                
-                # Update the status of the job as transcoded
-                track.status = TrackState.TRACK_TRANSCODED
-        
-            except subprocess.CalledProcessError as ff_error:
-                err = f"FFMPEG encoding of title {track.track_number} failed with code: {ff_error.returncode}"
-                logging.error(err)
-                track.status = TrackState.TRACK_FAILURE
-                track.error = err
-                db.session.commit()
-                raise
-            track.ripped = True
-            db.session.commit()
+        track.ripped = True
+        db.session.commit()
 
     logging.info(PROCESS_COMPLETE)
     logging.debug(f"\n\r{job.pretty_table()}")
-
-
-# def ffmpeg_default(src_path, base_path, job):
-#     """
-#     Process all mkv files in a directory.\n\n
-#     :param src_path: Path to source for ffmpeg (dvd or files)\n
-#     :param base_path: Path where ffmpeg will save trancoded files\n
-#     :param job: Disc object\n
-#     :return: None
-#     """
-#     # Wait until there is a spot to transcode (if amount of simultaneous transcodes are limited)
-#     job.status = "waiting_transcode"
-#     db.session.commit()
-#     ffmpeg_sleep_check(job)
-#     job.status = "transcoding"
-#     db.session.commit()
-
-#     # This will fail if the directory raw gets deleted
-#     for file in os.listdir(src_path):
-#         src_path_name = os.path.join(src_path, file)
-#         dest_file = os.path.splitext(file)[0]
-
-#         # MakeMKV always saves in mkv we need to update the db with the new filename
-#         logging.debug(dest_file + ".mkv")
-#         job_current_track = job.tracks.filter_by(filename=dest_file + ".mkv")
-#         track = None
-
-#         # Generating the destination filename and updating the db
-#         for track in job_current_track:
-#             logging.debug("filename: " + track.filename)
-#             track.orig_filename = track.filename
-#             track.filename = dest_file + "." + cfg.arm_config["DEST_EXT"]
-#             logging.debug("UPDATED filename: " + track.filename)
-#             db.session.commit()
-#         file_name = os.path.join(base_path, dest_file + "." + cfg.arm_config["DEST_EXT"])
-#         out_file_path = os.path.join(base_path, file_name)
-#         logging.info(f"Transcoding file {shlex.quote(file)} to {shlex.quote(out_file_path)}")
-
-#         # Actually transcoding the file to the output location
-#         try:
-#             run_transcode_cmd(src_path_name, out_file_path, job)
-#             logging.info("Transcode succeeded")
-#         except subprocess.CalledProcessError as e:
-#             logging.error(f"Transcode failed: {e}")
-
-#     logging.info(PROCESS_COMPLETE)
-#     logging.debug(f"\n\r{job.pretty_table()}")
 
 
 def get_track_info(src_path, job):
@@ -411,25 +387,39 @@ def get_track_info(src_path, job):
     evaluate_and_register_tracks(tracks, job)
 
 
-def ffmpeg_mkv(src_path : str, base_path : str, job : Job) -> None:
+def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
     """
     Process all mkv files in a directory.\n\n
     :param src_path: Path to source for FFmpeg (dvd or files)\n
-    :param base_path: Path where FFMpeg will save trancoded files\n
+    :param out_path: Path where FFMpeg will save trancoded files\n
     :param job: Disc object\n
     :return: None
     """
-    # Added to limit number of transcodes
-    job.status = "waiting_transcode"
-    db.session.commit()
     ffmpeg_sleep_check(job)
-    job.status = "transcoding"
+    logging.info("Starting FFmpeg for MKV files.")
+    logging.debug(f"\n\r{job.pretty_table()}")
+
+    # Mark all tracks as skipped initially
+    for track in job.tracks:
+        track.status = TrackState.TRACK_SKIPPED
+
+    # Match file to track, build a list and set matched tracks to status: waiting
+    # This will fail if the directory raw gets deleted
+    tracks = []
+    for file in os.listdir(src_path):
+        dest_file = os.path.splitext(file)[0]
+        track = job.tracks.filter_by(filename=dest_file + ".mkv").first()
+
+        if track is not None:
+            track.status = TrackState.TRACK_WAITING
+            tracks.append((file, track))
+
     db.session.commit()
 
-    # This will fail if the directory raw gets deleted
-    for files in os.listdir(src_path):
-        src_files_path = os.path.join(src_path, files)
-        dest_file = os.path.splitext(files)[0]
+    for file, track in tracks:
+        src_file_path = os.path.join(src_path, file)
+        dest_file = os.path.splitext(file)[0]
+
         # MakeMKV always saves in mkv we need to update the db with the new filename
         logging.debug(dest_file + ".mkv")
 
@@ -444,50 +434,38 @@ def ffmpeg_mkv(src_path : str, base_path : str, job : Job) -> None:
         #     logging.debug("UPDATED filename: " + track.filename)
         #     db.session.commit()
 
+        out_file_name = f"{dest_file}.{cfg.arm_config['DEST_EXT']}"
+        out_file_path = os.path.join(out_path, out_file_name)
 
-        # Find the track by its original filename (.mkv files should be unique per job)
-        track : Track = job.tracks.filter_by(filename=dest_file + ".mkv").first()
+        track.orig_filename = track.filename
+        track.filename      = out_file_name
+        track.status        = TrackState.TRACK_TRANSCODING
+        db.session.commit()
+        logging.debug(f"filename: {track.orig_filename} -> {track.filename}")
 
-        if track is not None:
-            logging.debug("filename: " + track.filename)
-            track.orig_filename = track.filename
-            track.filename = dest_file + "." + cfg.arm_config["DEST_EXT"]
-            logging.debug("UPDATED filename: " + track.filename)
-            
-            # Update the status of the track as transcoding
-            track.status = TrackState.TRACK_TRANSCODING
-            db.session.commit()
-
-        # Use filename relative to basepath
-        file_name = dest_file + "." + cfg.arm_config["DEST_EXT"]
-        file_path_name = os.path.join(base_path, file_name)
-
-        logging.info(f"Transcoding file {shlex.quote(files)} to {shlex.quote(file_path_name)}")
+        logging.info(f"Transcoding file {shlex.quote(file)} to {shlex.quote(out_file_path)}")
 
         try:
             # Making the output directory if it doesn't exist
-            subprocess.check_output((f"mkdir -p {shlex.quote(base_path)} "
-                                     f"&& chmod -R 777 {shlex.quote(base_path)}"), shell=True)
+            subprocess.check_output((f"mkdir -p {shlex.quote(out_path)} "
+                                     f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
                 
             # Actually transcoding the file to the output location & updating the db with the status
-            run_transcode_cmd(src_files_path, file_path_name, job)
+            run_transcode_cmd(src_file_path, out_file_path, job)
             logging.info("FFmpeg call successful")
             
-            if track is not None:
-                # Update the status of the track as transcoded
-                track.status = TrackState.TRACK_TRANSCODED
-                db.session.commit()
-            else:
-                logging.debug("No matching DB track found to mark success")
+            # Update the status of the track as transcoded
+            track.status = TrackState.TRACK_TRANSCODED
+            db.session.commit()
 
-        except subprocess.CalledProcessError as ff_error:
-            err = f"Call to FFmpeg failed with code: {ff_error.returncode}"
-            logging.error(err)
-            if track is not None:
-                track.status = TrackState.TRACK_FAILURE
-                track.error = err
-                db.session.commit()
-            raise utils.RipperException(err) from ff_error
+        except subprocess.CalledProcessError as error:
+            encoder = "FFmpeg"
+            err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
+
+            track.status = TrackState.TRACK_FAILURE
+            track.error = err
+            db.session.commit()
+            raise utils.RipperException(err) from error
 
     logging.info(PROCESS_COMPLETE)
     logging.debug(f"\n\r{job.pretty_table()}")

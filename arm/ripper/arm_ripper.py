@@ -168,7 +168,6 @@ def start_transcode(job, logfile, raw_in_path, transcode_out_path, protection):
     # Update db with transcoding status
     _job_update_status(job, JobState.TRANSCODE_ACTIVE.value)
 
-
     finished : bool = False
 
     # Use FFMPEG or HandBrake depending on arm.yaml setting
@@ -243,8 +242,14 @@ def move_files_post(transcode_out_path : str, job : Job):
     :param job: current job
     :return: None
     """
+    # filter by 'ripped=True', since MakeMKV and the Transcoding stages both set this ..
     tracks: list[Track] = job.tracks.filter_by(ripped=True).all()  # .order_by(job.tracks.length.desc())
     track_count = len(tracks)
+
+    # set track status to waiting
+    for track in tracks:
+        track.status = TrackState.TRACK_WAITING.value
+    db.session.commit()
 
     if track_count == 0:
         logging.warning("No ripped tracks found for job %s, skipping file move", job.id)
