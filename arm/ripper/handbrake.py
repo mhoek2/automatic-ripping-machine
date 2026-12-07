@@ -43,13 +43,13 @@ def run_handbrake_command(cmd : str, track : Optional[Track] = None, track_numbe
         raise subprocess.CalledProcessError(hb_error.returncode, cmd)
 
 
-def build_handbrake_command(srcpath, filepathname, hb_preset, hb_args, logfile,
+def build_handbrake_command(src_path : str, out_file_path : str, hb_preset, hb_args, logfile,
                             track_number=None, main_feature=False):
     """
     Build a HandBrake command string with consistent formatting.
 
-    :param srcpath: Path to source for HB (dvd or files)
-    :param filepathname: Full output path including filename
+    :param src_path: Path to source for HB (dvd or files)
+    :param out_file_path: Full output path including filename
     :param hb_preset: HandBrake preset to use
     :param hb_args: Additional HandBrake arguments
     :param logfile: Logfile for HB to redirect output to
@@ -58,8 +58,8 @@ def build_handbrake_command(srcpath, filepathname, hb_preset, hb_args, logfile,
     :return: Formatted command string
     """
     cmd = f"nice {cfg.arm_config['HANDBRAKE_CLI']} " \
-          f"-i {shlex.quote(srcpath)} " \
-          f"-o {shlex.quote(filepathname)} "
+          f"-i {shlex.quote(src_path)} " \
+          f"-o {shlex.quote(out_file_path)} "
 
     if main_feature:
         cmd += "--main-feature "
@@ -78,7 +78,7 @@ def build_handbrake_command(srcpath, filepathname, hb_preset, hb_args, logfile,
     return cmd
 
 
-def handbrake_sleep_check(job):
+def handbrake_sleep_check(job : Job):
     """Wait until there is a spot to transcode.
 
     If handbrake is used as a ripping utility (the source path is a device),
@@ -256,7 +256,7 @@ def handbrake_all(src_path : str, out_path : str, logfile : str, job : Job) -> N
     logging.debug(f"\n\r{job.pretty_table()}")
 
 
-def correct_hb_settings(job):
+def correct_hb_settings(job : Job):
     """
     Get the correct custom arguments/presets for this disc
     :param job: The job
@@ -362,16 +362,16 @@ def handbrake_mkv(src_path : str, out_path : str, logfile : str, job : Job) -> N
     logging.debug(f"\n\r{job.pretty_table()}")
 
 
-def get_track_info(srcpath, job):
+def get_track_info(src_path : str, job : Job):
     """
     Use HandBrake to get track info and update Track class\n\n
-    :param srcpath: Path to disc\n
+    :param src_path: Path to disc\n
     :param job: Job instance\n
     :return: None
     """
     logging.info("Using HandBrake to get information on all the tracks on the disc.  This will take a few minutes...")
 
-    cmd = f'{cfg.arm_config["HANDBRAKE_LOCAL"]} -i {shlex.quote(srcpath)} -t 0 --scan'
+    cmd = f'{cfg.arm_config["HANDBRAKE_LOCAL"]} -i {shlex.quote(src_path)} -t 0 --scan'
     logging.debug(f"Sending command: {cmd}")
     hand_break_output = handbrake_char_encoding(cmd)
 
@@ -413,7 +413,7 @@ def get_track_info(srcpath, job):
     utils.put_track(job, t_no, seconds, aspect, fps, main_feature, "HandBrake")
 
 
-def title_finder(aspect, fps, job, line, main_feature, seconds, t_no, t_pattern):
+def title_finder(aspect, fps, job : Job, line, main_feature, seconds, t_no, t_pattern):
     """
 
     :param aspect:

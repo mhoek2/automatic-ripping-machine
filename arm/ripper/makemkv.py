@@ -559,7 +559,7 @@ def parse_line(line):
     return msg_type, message
 
 
-def makemkv_info(job, select=None, index=9999, options=None):
+def makemkv_info(job : Job, select=None, index=9999, options=None):
     """
     Use MakeMKV info to search the system for optical drives
 
@@ -631,7 +631,7 @@ def makemkv_info(job, select=None, index=9999, options=None):
         db.session.commit()
 
 
-def get_drives(job):
+def get_drives(job : Job):
     """Get information for all active optical drives
 
     Parameters:
@@ -642,7 +642,7 @@ def get_drives(job):
             yield drive
 
 
-def makemkv_backup(job, rawpath):
+def makemkv_backup(job : Job, rawpath : str):
     """
     Rip BluRay with Backup Method
 
@@ -666,7 +666,7 @@ def makemkv_backup(job, rawpath):
     collections.deque(run(cmd, OutputType.MSG), maxlen=0)
 
 
-def makemkv_mkv(job, rawpath):
+def makemkv_mkv(job : Job, rawpath : str):
     """Rip Blu-ray/DVD titles using MakeMKV."""
     # Get drive mode for the current drive
     #mode = utils.get_drive_mode(job.devpath)
@@ -701,7 +701,7 @@ def makemkv_mkv(job, rawpath):
         confirm_track_saved(track, rawpath)
 
 
-def makemkv(job):
+def makemkv(job : Job):
     """
     Rip Blu-rays/DVDs with MakeMKV
 
@@ -806,18 +806,18 @@ _MAKEMKV_TRACK_SKIPPED = re.compile(
     r"and was therefore skipped$"
 )
 
-def find_skip_message(message):
+def find_skip_message(message : str):
     """Parse a MakeMKV message indicating that a title was skipped."""
     match = _MAKEMKV_TRACK_SKIPPED.match(message.strip())
     return int(match.group("track_number")) if match else None
 
 
-def find_saving_message(message):
+def find_saving_message(message : str):
     match = _MAKEMKV_SAVING_TITLE.match(message.strip())
     return int(match.group("title_index")) if match else None
 
 
-def mark_track_skipped(job, rawpath, track_number):
+def mark_track_skipped(job : Job, rawpath : str, track_number : int):
     """Mark a MakeMKV-skipped track as not processing."""
     track = next(
         (track for track in job.tracks if track.track_number == track_number),
@@ -947,7 +947,7 @@ def process_single_tracks(job : Job, rawpath : str , mode: str):
     # redundancy
     db.session.commit()
 
-def process_manual_tracks(job, rawpath):
+def process_manual_tracks(job : Job, rawpath : str):
     # Stop/hold job and set status to waiting
     job.status = JobState.VIDEO_WAITING.value
     job.stop_time = datetime.now()
@@ -969,7 +969,7 @@ def process_manual_tracks(job, rawpath):
 
         raise utils.RipperException("Manual mode: Timed out waiting for user input")
 
-def process_main_feature(job, rawpath):
+def process_main_feature(job : Job, rawpath : str):
     # Filesize first: extras can have more chapters than the film (#1832)
     logging.info("Trying to find mainfeature (sorting by filesize desc, chapters desc, track_number asc)")
     track = Track.query.filter_by(job_id=job.job_id).order_by(
@@ -982,7 +982,7 @@ def process_main_feature(job, rawpath):
         logging.info( f"Processing track #{track.track_number} as mainfeature. "f"Length is {track.length}s")
         process_single_track(job, track, rawpath)
 
-def create_makemkv_cmd(job, rawpath, track_number=None):
+def create_makemkv_cmd(job : Job, rawpath : str, track_number : Optional[int] = None):
     cmd = ["mkv"]
     cmd += shlex.split(job.config.MKV_ARGS)
     cmd += [f"--progress={progress_log(job)}", f"dev:{job.devpath}"]
@@ -994,7 +994,7 @@ def create_makemkv_cmd(job, rawpath, track_number=None):
 
     return cmd
 
-def setup_rawpath(job, raw_path):
+def setup_rawpath(job : Job, raw_path : str):
     """
     Checks if we need to create path and does so if needed\n\n
 
@@ -1089,7 +1089,7 @@ def _makemkv_key_present():
     return re.search(r'app_Key\s*=\s*"[A-Z]-.+"', contents) is not None
 
 
-def progress_log(job):
+def progress_log(job : Job):
     """
     Retrieve the path to the progress log file
 
@@ -1210,7 +1210,7 @@ class TrackInfoProcessor:
         self.filesize = 0
 
 
-def get_track_info(index, job):
+def get_track_info(index : int, job : Job):
     """
     Use MakeMKV to get track info and update Track class
 
@@ -1402,7 +1402,7 @@ def run(options, select, track: Optional[Track] = None):
     logging.info("MakeMKV exits gracefully.")
 
 
-def manual_trackselect_wait(job) -> bool:
+def manual_trackselect_wait(job : Job) -> bool:
     """
     Pause execution to allow for user interaction and monitor job readiness.
 

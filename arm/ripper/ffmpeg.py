@@ -17,7 +17,7 @@ from arm.models.track import Track, TrackState
 PROCESS_COMPLETE = "FFMPEG processing complete"
 
 
-def ffmpeg_sleep_check(job):
+def ffmpeg_sleep_check(job : Job):
     """
     Wait until there is a spot to transcode (FFmpeg variant).
 
@@ -32,7 +32,7 @@ def ffmpeg_sleep_check(job):
     utils.database_updater({"status": JobState.TRANSCODE_ACTIVE.value}, job)
 
 
-def correct_ffmpeg_settings(job):
+def correct_ffmpeg_settings(job : Job):
     """
     Get the correct custom arguments for FFmpeg for this disc.
 
@@ -76,7 +76,7 @@ def probe_source(src_path):
         return None
 
 
-def parse_probe_output(json_str):
+def parse_probe_output(json_data : str) -> list[dict]:
     """
     Parse the output of the ffprobe command JSON string, then normalise and return
     the important video track info.
@@ -85,7 +85,7 @@ def parse_probe_output(json_str):
     fps (float), aspect (float), codec (str|None), stream_index (int|None).
     """
     try:
-        data = json.loads(json_str)
+        data = json.loads(json_data)
     except Exception as e:
         logging.error(f"Failed to parse ffprobe JSON: {e}")
         return []
@@ -117,7 +117,7 @@ def parse_probe_output(json_str):
             'stream_index': None,
         }]
 
-    tracks = []
+    tracks : list[dict] = []
     for index, stream in enumerate(video_streams, start=1):
         # if the stream has a duration extract that otherwise just use the file's
         dur = None
@@ -175,7 +175,7 @@ def _compute_aspect(width, height):
         return 0
 
 
-def evaluate_and_register_tracks(tracks, job):
+def evaluate_and_register_tracks(tracks : list[dict], job : Job):
     """
     Identify the Main Track & register all the tracks with utils.put_track.
 
@@ -361,10 +361,10 @@ def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
     logging.debug(f"\n\r{job.pretty_table()}")
 
 
-def get_track_info(src_path, job):
+def get_track_info(src_path : str, job : Job):
     """
     Use FFPROBE to get track info and update Track class\n\n
-    :param srcpath: Path to disc\n
+    :param src_path: Path to disc\n
     :param job: Job instance\n
     :return: None
     """
@@ -377,7 +377,7 @@ def get_track_info(src_path, job):
         utils.put_track(job, 0, 0, 0, 0.0, False, "FFmpeg")
         return
 
-    tracks = parse_probe_output(probe_json)
+    tracks : list[dict] = parse_probe_output(probe_json)
     if not tracks:
         logging.info("No tracks parsed from ffprobe; registering fallback track")
         utils.put_track(job, 0, 0, 0, 0.0, False, "FFmpeg")
@@ -471,7 +471,7 @@ def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
     logging.debug(f"\n\r{job.pretty_table()}")
 
 
-def run_transcode_cmd(src_file, out_file, job, ff_pre_args="", ff_post_args=""):
+def run_transcode_cmd(src_file : str, out_file : str, job : Job, ff_pre_args : str ="", ff_post_args : str =""):
     """
     Run the FFmpeg command and capture the progress for the progress bar in the ui
     """
