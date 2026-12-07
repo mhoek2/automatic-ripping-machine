@@ -10,6 +10,7 @@ from datetime import datetime
 from prettytable import PrettyTable
 from sqlalchemy.ext.hybrid import hybrid_property
 from dataclasses import dataclass, field, asdict
+from typing import Optional
 
 from arm.ripper import music_brainz
 from arm.ui import db
@@ -336,19 +337,23 @@ class Job(db.Model):
         """
         Get cached or fetch and cache external metadata, eg: plot
         """
-        # fetch and parse when unavailable
-        if not self.external_meta:
-            from arm.ui.utils import metadata_selector
+        if self.external_meta is not None:
+            return self.external_meta
+        
+        # fetch and parse when meta is missing
+        from arm.ui.utils import metadata_selector
+        external_meta : Optional[dict] = metadata_selector("get_details", self.title, self.year, self.imdb_id)
 
-            external_meta = metadata_selector("get_details", self.title, self.year, self.imdb_id)
+        if external_meta is not None and not external_meta.get('Error'):
+            _plot = external_meta.get('Plot') or "There was a problem getting the plot"
+            _plot = _plot[:350] + " .." if len(_plot) > 350 else _plot
 
-            if external_meta and 'Error' not in external_meta:
-                self.external_meta = asdict(JobExternalMeta(
-                    plot        = external_meta['Plot'] if 'Plot' in external_meta else "There was a problem getting the plot",
-                    background  = external_meta['background_url'] if 'background_url' in external_meta else "",
-                    timestamp   = datetime.now().isoformat()
-                ))
-                db.session.commit()
+            self.external_meta = asdict(JobExternalMeta(
+                plot        = _plot,
+                background  = external_meta.get('background_url', ""),
+                timestamp   = datetime.now().isoformat()
+            ))
+            db.session.commit()
     
         return self.external_meta or asdict(JobExternalMeta())
 
