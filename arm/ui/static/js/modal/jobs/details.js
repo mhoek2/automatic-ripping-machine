@@ -1,6 +1,6 @@
 import { ARM } from '../modal.js';
 import { JobState, safe_bool } from '../../common.js';
-import { getJobIds, getActiveJob, renderTracks, renderJobStatusBadge, renderJobPipeline, renderProgress } from '../../jobs/job.js';
+import { getJobIds, getActiveJob, renderTracks, renderJobStatusBadge, renderJobPipeline, renderProgress, renderJobActions } from '../../jobs/job.js';
 import { formatTimestamp } from '../../time.js';
 
 ARM.modal.jobs = ARM.modal.jobs || {};
@@ -87,9 +87,11 @@ ARM.modal.jobs.details = {
 	},
 
 	render(data) {
-		const _modal = ARM.modal.jobs.details;
-		const job = data.job;
-		const modal = $(_modal.modal);
+		const _modal        = ARM.modal.jobs.details;
+		const job           = data.job;
+        const ids           = getJobIds(job);
+		const modal         = $(_modal.modal);
+        const authenticated = __is_authenticated_simple();
 
 		console.log(job);
 
@@ -103,10 +105,9 @@ ARM.modal.jobs.details = {
 
 		modal.find('#job_details_plot').text(job.plot || '');
 
-		modal.find('#job_details_log')
-			.attr('href', job.logfile ? `/logs?logfile=${encodeURIComponent(job.logfile)}&mode=tail` : '#')
-			.toggle(!!job.logfile);
-
+        modal.find('#job_details_actions').html(
+            renderJobActions(job, ids, authenticated)
+        );
 
 		_modal.renderStatusBadge(job);
 		_modal.renderExternalMeta(job);
@@ -115,7 +116,7 @@ ARM.modal.jobs.details = {
 
 		renderTracks(job, _modal.modal);
 
-		if (!__is_authenticated_simple())
+		if (!authenticated)
 			return;
 
 		_modal.renderTable('#job_details_technical', data.technical?.job || {});

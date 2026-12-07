@@ -184,15 +184,6 @@
         outline-offset: 2px;
     }
 
-
-#jobs_details_modal #job_details_log {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.55rem;
-    margin-top: auto;
-    text-decoration: none;
-}
-
 #jobs_details_modal .job-details-section {
     min-width: 0;
 }
