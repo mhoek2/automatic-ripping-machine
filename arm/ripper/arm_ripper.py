@@ -128,7 +128,7 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
     if not all_moved:
         # Don't delete the raw/transcode files, they may be the only copy of what wasn't moved
         raise utils.RipperException(f"Some files could not be moved to '{final_directory}'. "
-                                    f"They were kept in '{transcode_out_path}'")
+                                    f"Raw files are kept")
 
     # when job finished successfully, and if enabled in arm.yaml, remove the job files. 
     utils.delete_job_files([transcode_in_path, transcode_out_path, makemkv_out_path])
@@ -313,7 +313,7 @@ def __match_file_to_track( file : str, tracks : list[Track] ) -> Optional[Track]
 
     return track
 
-def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : list[Track] ):
+def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : list[Track] ) -> bool:
     """
     Only ran if job is a movie - find the largest file use it as mainfeature\n
     Move everything else to extras folder\n
@@ -323,13 +323,22 @@ def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : 
     :param raw_path: RAW_PATH of ripped mkv files (mkvoutpath)
     :return bool: False if any file could not be moved
     """
+    
+    if not files:
+        logging.error(f"No files found in {raw_path}. Nothing to move; keeping source files.")
+        return False
+
     largest_file_name = utils.find_largest_file(files, raw_path)
-    all_moved = True
+
+    if not largest_file_name:
+        logging.error(f"Unable to determine largest file in {raw_path}.")
+        return False
 
     logging.debug(f"Videotype: {job.video_type}")
     logging.debug("Finding largest file")
     logging.debug(f"Largest file is: {largest_file_name}")
 
+    all_moved = True
     temp_path = os.path.join(raw_path, largest_file_name)
     if os.stat(temp_path).st_size <= 1:  # sanity check for filesize
         logging.info(f"{raw_path} is empty or very small size. - Folder size: {os.stat(temp_path).st_size}")

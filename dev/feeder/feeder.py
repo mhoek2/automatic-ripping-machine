@@ -310,7 +310,7 @@ class Feeder:
         if not all_moved:
             # Don't delete the raw/transcode files, they may be the only copy of what wasn't moved
             raise utils.RipperException(f"Some files could not be moved to '{self.final_directory}'. "
-                                        f"They were kept in '{self.transcode_out_path}'")
+                                        f"Raw files are kept")
 
         # when job finished successfully, and if enabled in arm.yaml, remove the job files. 
         utils.delete_job_files([
@@ -505,9 +505,9 @@ class Feeder:
 
         db.session.commit()
 
-    def __finish_simulation_failure( self ):
+    def __finish_simulation_failure( self, error : str ):
         self.job.status = JobState.FAILURE.value
-        self.job.errors = "Mock simulation failure"
+        self.job.errors = str(error)
         self.drive.tray = CDS.ERROR
 
         self.job.operation_stage = ""
@@ -521,14 +521,7 @@ class Feeder:
         db.session.commit()
 
     def __finish_simulation(self, final_outcome):
-        if final_outcome == JobState.SUCCESS.value:
-            self.__finish_simulation_success()
-
-        elif final_outcome == JobState.FAILURE.value:
-            self.__finish_simulation_failure()
-
-        self.drive.release_current_job()
-        db.session.commit()
+        pass
 
     def run_simulation(self, total_duration_seconds: int, final_outcome: str = JobState.SUCCESS.value, target_state: str = None):
         drive = SystemDrives.query.filter_by(
@@ -600,7 +593,19 @@ class Feeder:
                     or not isinstance(error, utils.RipperException)
                 )
                 logging.critical(error, exc_info=(error if print_stacktrace else None),)
+
+                if self.job:
+                    self.__finish_simulation_failure(error)
+            else:
+                if self.job:
+                    if final_outcome == JobState.SUCCESS.value:
+                        self.__finish_simulation_success()
             
+                    elif final_outcome == JobState.FAILURE.value:
+                        self.__finish_simulation_failure("Mock simulation planned failure")
+            
+                    self.drive.release_current_job()
+
             finally:  
                 # time - logic: arm/ripper/main.py
                 if self.job:
