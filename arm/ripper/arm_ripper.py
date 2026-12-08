@@ -28,7 +28,7 @@ def _job_notificaton(job, message):
     utils.notify(job, constants.NOTIFY_TITLE, message)
 
 # here is main rip pipelnie..
-def rip_visual_media(have_dupes, job, logfile, protection):
+def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : bool):
     """
     Main ripping function for dvd and Blu-rays, movies or series
     \n
@@ -114,7 +114,7 @@ def rip_visual_media(have_dupes, job, logfile, protection):
 
     # Move to final folder
     _job_update_status(job, JobState.POSTPROCESSING_MOVING.value)
-    move_files_post(transcode_out_path, job)
+    all_moved = move_files_post(transcode_out_path, job)
 
     # Movie the movie poster if we have one - no longer needed, now handled by save_movie_poster   
     utils.move_movie_poster(final_directory, transcode_out_path)
@@ -124,6 +124,11 @@ def rip_visual_media(have_dupes, job, logfile, protection):
     
     # Set permissions if arm.yaml requires it
     utils.set_permissions(final_directory)
+
+    if not all_moved:
+        # Don't delete the raw/transcode files, they may be the only copy of what wasn't moved
+        raise utils.RipperException(f"Some files could not be moved to '{final_directory}'. "
+                                    f"They were kept in '{transcode_out_path}'")
 
     # when job finished successfully, and if enabled in arm.yaml, remove the job files. 
     utils.delete_job_files([transcode_in_path, transcode_out_path, makemkv_out_path])
@@ -233,45 +238,47 @@ def start_transcode(job, logfile, raw_in_path, transcode_out_path, protection):
             
         return None
 
-def move_files_post(transcode_out_path : str, job : Job):
+def move_files_post(transcode_out_path : str, job : Job) -> bool:
     """
     Logic for moving files post transcoding\n
     if series move all to 1 folder\n
     if movie check what source we got them from, for MakeMKV use skip_transcode_movie, so we can check filesize\n
     :param transcode_out_path: This should either be the RAW_PATH from MakeMKV, /dev/srX or TRANSCODE_PATH
     :param job: current job
-    :return: None
+    :return bool: True only when at least one ripped track exists and every required move succeeds
     """
     # filter by 'ripped=True', since MakeMKV and the Transcoding stages both set this ..
     tracks: list[Track] = job.tracks.filter_by(ripped=True).all()  # .order_by(job.tracks.length.desc())
-    track_count = len(tracks)
+    all_moved = False
+
+    if not tracks or any(not track.filename or not track.filename.strip() for track in tracks):
+        logging.error("No complete set of ripped filenames is available; keeping source files")
+        return all_moved
+
+    all_moved = True
 
     # set track status to waiting
     for track in tracks:
         track.status = TrackState.TRACK_WAITING.value
     db.session.commit()
 
-    if track_count == 0:
-        logging.warning("No ripped tracks found for job %s, skipping file move", job.id)
-        return
-
     if job.video_type == "series":
         for track in tracks:
-            utils.move_files(transcode_out_path, track.filename, job, False, track)
+            all_moved &= utils.move_files(transcode_out_path, track.filename, job, False, track)
+        return all_moved
 
-    elif track_count == 1:
-        track = tracks[0]
-        utils.move_files(transcode_out_path, track.filename, job, True, track)
+    if len(tracks) == 1:
+        return utils.move_files(transcode_out_path, tracks[0].filename, job, True, track)
 
-    # If source is MakeMKV we know the mainfeature will be wrong let skip_transcode_movie handle it
-    elif tracks[0].source == "MakeMKV":
-        files = os.listdir(transcode_out_path)
-        skip_transcode_movie(files, job, transcode_out_path, tracks)
+    for track in tracks:
+        if track.source == "MakeMKV":
+            # MakeMKV's main-feature flag is unreliable for multi-title movies.
+            files = os.listdir(transcode_out_path)
+            all_moved &= skip_transcode_movie(files, job, transcode_out_path, tracks)
+            break
+        all_moved &= utils.move_files(transcode_out_path, track.filename, job, track.main_feature, track)
 
-    # If HandBrake was used we can pass track.main_feature
-    else:
-        for track in tracks:
-            utils.move_files(transcode_out_path, track.filename, job, track.main_feature, track)
+    return all_moved
 
 def rip_with_mkv(current_job, protection=0):
     """
@@ -314,9 +321,10 @@ def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : 
     :param files: os.listdir(RAW_PATH)
     :param job: Current job
     :param raw_path: RAW_PATH of ripped mkv files (mkvoutpath)
-    :return: None
+    :return bool: False if any file could not be moved
     """
     largest_file_name = utils.find_largest_file(files, raw_path)
+    all_moved = True
 
     logging.debug(f"Videotype: {job.video_type}")
     logging.debug("Finding largest file")
@@ -332,7 +340,7 @@ def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : 
 
         # move largest file into main folder
         if file == largest_file_name:
-            utils.move_files(raw_path, file, job, True, track)
+            all_moved &= utils.move_files(raw_path, file, job, True, track)
 
         # move others into extras folder
         else:
@@ -343,7 +351,9 @@ def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : 
 
             # Other/extras
             if str(job.config.EXTRAS_SUB).lower() != "none":
-                utils.move_files(raw_path, file, job, False, track)
+                all_moved &= utils.move_files(raw_path, file, job, False, track)
 
             else:
                 logging.info(f"Not moving extra: \"{file}\" - Sub folder is not set or named incorrectly")
+
+    return all_moved

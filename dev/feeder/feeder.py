@@ -295,22 +295,31 @@ class Feeder:
             # Update the job.path with the final directory
             utils.database_updater({'path': self.final_directory}, self.job)
 
-        # move files
-        arm_ripper.move_files_post(self.transcode_out_path, self.job)
+        # Validate 'to process' tracks before moving and finishing
+        arm_ripper.validate_tracks(self.job)
+
+        # Move to final folder
+        all_moved = arm_ripper.move_files_post(self.transcode_out_path, self.job)
+
+        # Movie the movie poster if we have one - no longer needed, now handled by save_movie_poster   
         utils.move_movie_poster(self.final_directory, self.transcode_out_path)
+
+        # Set permissions if arm.yaml requires it
         utils.set_permissions(self.final_directory)
+
+        if not all_moved:
+            # Don't delete the raw/transcode files, they may be the only copy of what wasn't moved
+            raise utils.RipperException(f"Some files could not be moved to '{self.final_directory}'. "
+                                        f"They were kept in '{self.transcode_out_path}'")
+
+        # when job finished successfully, and if enabled in arm.yaml, remove the job files. 
         utils.delete_job_files([
             self.transcode_in_path, 
             self.transcode_out_path, 
             self.makemkv_out_path
         ])
 
-        self.__append_jobfile("INFO", "ARM: Moving completed files")
-        
-        #validate_tracks(job)
-        self.__append_jobfile("INFO", "ARM: Output files verified")
-
-        time.sleep(duration)
+        logging.info("************* ARM processing complete *************")
 
     # setup
     def make_drive(self, drive_mount_id):
