@@ -7,6 +7,7 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 import logging
+import subprocess
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -31,7 +32,7 @@ class Feeder:
         {"state": JobState.IDLE.value,                  "name": "Initializing / Identifying", "weight": 0.1,  "function": "stage_initializing"},
         {"state": JobState.MANUAL_WAIT_STARTED.value,   "name": "Waiting Manual Meta",        "weight": 0.1,  "function": "stage_manual_meta_wait"},
         {"state": JobState.VIDEO_INFO.value,            "name": "Reading Disc Info",          "weight": 0.2,  "function": "stage_reading_disc_info"},
-        {"state": JobState.VIDEO_RIPPING.value,         "name": "Ripping with MakeMKV",       "weight": 0.35, "function": "stage_ripping"},
+        {"state": JobState.VIDEO_RIPPING.value,         "name": "Ripping with MakeMKV",       "weight": 0.75, "function": "stage_ripping"},
         {"state": JobState.TRANSCODE_WAITING.value,     "name": "Waiting for Transcoding",    "weight": 0.05, "function": "stage_transcode_waiting"},
         {"state": JobState.TRANSCODE_ACTIVE.value,      "name": "Transcoding with HandBrake", "weight": 0.2,  "function": "stage_transcoding"},
         {"state": JobState.POSTPROCESSING_MOVING.value, "name": "Moving Files & Finishing",   "weight": 0.1,  "function": "stage_postprocessing"},
@@ -74,7 +75,9 @@ class Feeder:
         tracks = []
         
         for index, item in enumerate(self.movie["tracks"], start=1):
-            filename = f"{item['title'].replace(' ', '.')}.mkv"
+            filename = utils.clean_for_filename(item['title'])
+            filename = f"{filename}.mkv"
+
             track = Track(
                 self.job.job_id,
                 str(index),
@@ -191,27 +194,35 @@ class Feeder:
             db.session.commit()
 
             filename = os.path.join(self.rawpath, track.filename)
-            target_size = track.filesize
+            bitrate = 8 * 1024 * 1024  # 8 Mbps
 
-            with open(filename, "wb") as f:
-                for progress in (100, 250, 400, 600, 800, 1000):
-                    time.sleep(track_duration)
+            cmd = ["/usr/bin/ffmpeg", "-y", "-re", "-f", "lavfi", "-i", "color=c=white:s=1920x1080:r=25",
+                "-t", str(track_duration), "-b:v", str(bitrate), "-pix_fmt", "yuv420p",
+                "-progress", "pipe:1", "-nostats", "-f", "matroska", filename]
 
-                    # Grow the file according to ripping progress.
-                    f.truncate(target_size * progress // 1000)
-                    f.flush()
+            process = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
 
-                    self.__append_makemkv_progress(progress)
-                    self.__append_jobfile("INFO", f"MakeMKV: Ripping progress {progress / 10:.1f}%")
-                    track.set_makemkv_progress(int(progress / 10))
-                    self.job.operation_progress = int(progress / 10)
+            for line in process.stdout:
+                if line.startswith("out_time_us="):
+                    elapsed = int(line.split("=")[1]) / 1_000_000
+                    progress = min(100, int(elapsed / track_duration * 100))
+
+                    self.__append_makemkv_progress(progress * 10)
+                    self.__append_jobfile("INFO", f"MakeMKV: Ripping progress {progress}%")
+                    track.set_makemkv_progress(progress)
+                    self.job.operation_progress = progress
                     db.session.commit()
 
-                # Ensure exact final filesize.
-                f.truncate(target_size)
+            process.wait()
+
+            if process.returncode != 0:
+                logging.error(f"FFmpeg failed to generate fake track: {filename}")
+                track.status = TrackState.TRACK_FAILURE
+                db.session.commit()
+                continue
 
             self.__append_jobfile("INFO", "MakeMKV: rip completed")
-
+            track.filesize = os.path.getsize(filename)
             track.ripped = True
             track.status = TrackState.TRACK_RIPPED
             track.set_makemkv_progress(100)
@@ -263,33 +274,9 @@ class Feeder:
     def stage_transcoding(self, duration : float ):
         self.__append_jobfile("INFO", "HandBrake: Reading source")
 
-        for track in self.tracks:
-            if not track.process:
-                continue
-
-            track.status = TrackState.TRACK_WAITING.value
-        db.session.commit()
-
-        for track in self.tracks:
-            if not track.process:
-                continue
-
-            track.status = TrackState.TRACK_TRANSCODING
-            db.session.commit()
-            
-            for progress in (12.5, 37.5, 62.5, 100):
-                self.__append_jobfile("INFO", f"HandBrake: Encoding: {progress}%")
-                time.sleep(1.5)
-
-            track.status = TrackState.TRACK_TRANSCODED
-            db.session.commit()
-
-        if self.config.NOTIFY_TRANSCODE:
-            self._job_notificaton(self.job, f"{self.job.title} {constants.TRANSCODE_COMPLETE}")
+        protection = False
+        arm_ripper.start_transcode(self.job, self.log_path, self.transcode_in_path, self.transcode_out_path, protection)
         
-        self.job.status = JobState.IDLE.value # why ??
-        db.session.commit()
-
         time.sleep(duration)
 
     def stage_postprocessing(self, duration : float ):
