@@ -25,7 +25,8 @@ ARM.modal.confirm = {
 			loading		: 'Abandoning job ..',
 			success		: 'Job was successfully abandoned',
 			error		: 'Failed to abandon the job. Please try again.',
-			removeJob	: true,
+            // only remove job card when on homepage
+			removeJob   : ['/', '/index.html'].includes(window.location.pathname),
 			expectedMode: 'abandon'
 		},
 		delete: {
