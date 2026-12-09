@@ -3,9 +3,9 @@ import { ARM } from './modal.js';
 ARM.modal.confirm = {
 	modal: '#confirm_modal',
 	state: {
-		href: '',
-		activeJob: null,
-		actionType: null,
+		href        : '',
+		activeJob   : null,
+		actionType  : null,
 	},
 
 	_ACTION: {
@@ -54,6 +54,20 @@ ARM.modal.confirm = {
 		}
 	},
 
+    get_value(value, idx) {
+        return Array.isArray(value) ? (value[idx] ?? value[0]) : value;
+    },
+
+    set_button(dom_element, action, idx) {
+        return $(dom_element)
+            .attr('id', 'confirm')
+            .attr('data-confirm-idx', idx)
+            .text( this.get_value(action.confirm, idx) )
+            .removeClass('arm-button-danger arm-button-primary')
+            .addClass(`arm-button ${this.get_value(action.buttonClass, idx)}`)
+            .prop('disabled', false);
+    },
+
 	open(options = {}) {
 		const type = options.type;
 		const action = ARM.modal.confirm._ACTION[type];
@@ -63,18 +77,28 @@ ARM.modal.confirm = {
 			return;
 		}
 
-		ARM.modal.confirm.state.href = options.href || '';
 		ARM.modal.confirm.state.activeJob = options.jobId ?? null;
 		ARM.modal.confirm.state.actionType = type;
 
 		$('#confirm_modal_title').text(action.title);
 		$('#m-body').text(action.message);
 
-		$('#save-yes')
-			.text(action.confirm)
-			.removeClass('arm-button-danger arm-button-primary')
-			.addClass(`arm-button ${action.buttonClass}`)
-			.prop('disabled', false);
+        let confirm_idx = 0;
+        this.set_button('#confirm', action, confirm_idx);
+
+        // Additional confirm buttons
+        if (Array.isArray(action.confirm)) {
+            for (const i in action.confirm) {
+                confirm_idx = parseInt(i);
+
+                if (confirm_idx === 0) 
+                    continue;
+
+                $('.arm-modal-footer').append(
+                    this.set_button('<button>', action, confirm_idx)
+                );
+            }
+        }
 
 		$('#m-body .arm-modal-loading, #m-body .arm-modal-error').remove();
 
@@ -96,12 +120,11 @@ $(function() {
 
 		ARM.modal.confirm.open({
 			type,
-			jobId,
-			href: action.href ? action.href(jobId) : ''
+			jobId
 		});
 	});
 
-	$(document).on('click', `${ARM.modal.confirm.modal} #save-yes`, function() {
+	$(document).on('click', `${ARM.modal.confirm.modal} #confirm`, function() {
 		const state = ARM.modal.confirm.state;
 		const action = ARM.modal.confirm._ACTION[state.actionType];
 
@@ -110,6 +133,12 @@ $(function() {
 			ARM.modal.hide(ARM.modal.confirm.modal);
 			return;
 		}
+
+        const confirm_idx   = parseInt($(this).attr('data-confirm-idx')) || 0;
+		state.href          = ARM.modal.confirm.get_value(action.href, confirm_idx) || null;
+        
+        // set job id in url if required
+        state.href = typeof state.href === 'function' ? state.href(state.activeJob) : (state.href || '');
 
 		$(document).trigger('arm:modal-confirm', [state]);
 	});
