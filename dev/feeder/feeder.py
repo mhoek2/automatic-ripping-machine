@@ -136,7 +136,7 @@ class Feeder:
         db.session.commit()
         
         logging.info("ARM: Reading disc information")
-        logging.info("ARM: Found 3 titles on disc")
+        logging.info(f"ARM: Found {len(self.tracks)} titles on disc")
 
         time.sleep(duration)
 
