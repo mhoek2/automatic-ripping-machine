@@ -68,11 +68,11 @@ class Feeder:
   
         self.run()  
 
-    def _job_notificaton(self, job, message):
+    def _job_notificaton(self, job : Job, message : str) -> None:
         utils.notify(job, constants.NOTIFY_TITLE, message)
 
-    def __make_tracks(self):
-        tracks = []
+    def __make_tracks(self) -> list[Track]:
+        tracks : list[Track] = []
         
         for index, item in enumerate(self.movie["tracks"], start=1):
             filename = utils.clean_for_filename(item['title'])
@@ -98,7 +98,7 @@ class Feeder:
             
         return tracks
 
-    def __make_progress_log(self, job):
+    def __make_progress_log(self, job : Job) -> str:
         progress_dir = Path("/home/arm/logs") / "progress"  
         progress_dir.mkdir(parents=True, exist_ok=True)
         
@@ -107,7 +107,7 @@ class Feeder:
         
         return str(progress_path)
 
-    def __append_makemkv_progress(self, current, total=1000, maximum=1000):
+    def __append_makemkv_progress(self, current : int, total : int = 1000, maximum : int = 1000) -> None:
         with open(self.progress_path, "a", encoding="utf-8") as log_file:
             log_file.write(f"PRGV:{current},{total},{maximum}\n")
 
@@ -127,20 +127,20 @@ class Feeder:
             
         return str(log_path)
 
-    def __append_jobfile(self, level, message):
+    def __append_jobfile(self, level : str,  message : str) -> None:
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         
         with Path(self.log_path).open("a", encoding="utf-8") as log_file:
             log_file.write(f"{timestamp} [{level}] {message}\n")
 
     # stages
-    def stage_initializing(self, duration : float ):
+    def stage_initializing(self, duration : float ) -> None:
         self.__append_jobfile("INFO", "ARM: Starting title identification")
         self.__append_jobfile("INFO", "ARM: Title identification completed")
         
         time.sleep(duration)
 
-    def stage_manual_meta_wait(self, duration : float ):  
+    def stage_manual_meta_wait(self, duration : float ) -> None:  
         if self.job.config.MANUAL_WAIT:
             self.__append_jobfile( "INFO", f"Waiting {self.job.config.MANUAL_WAIT_TIME} seconds for manual override.")
 
@@ -150,8 +150,7 @@ class Feeder:
         else:
             self.__append_jobfile( "INFO", f"MANUAL_WAIT disabled")
 
-
-    def stage_reading_disc_info(self, duration : float ):
+    def stage_reading_disc_info(self, duration : float ) -> None:
         time.sleep(3.0)
         
         self.tracks : list[Track] = self.__make_tracks()
@@ -163,7 +162,7 @@ class Feeder:
 
         time.sleep(duration)
 
-    def __process_tracks(self, duration : float ):
+    def __process_tracks(self, duration : float ) -> None:
         self.__append_jobfile("INFO", "MakeMKV: Starting disc rip")
         self.__append_makemkv_progress(0)
         self.__append_jobfile("INFO", "MakeMKV: Ripping main feature")
@@ -232,7 +231,7 @@ class Feeder:
         if self.config.NOTIFY_RIP:
             self._job_notificaton(self.job, f"{self.job.title} {constants.RIPPING_COMPLETE}")
 
-    def stage_ripping(self, duration : float ):
+    def stage_ripping(self, duration : float ) -> None:
         use_make_mkv = arm_ripper.rip_with_mkv(self.job, 0)
         if use_make_mkv:
             logging.info("************* Ripping disc with MakeMKV (simulate) *************")
@@ -266,12 +265,12 @@ class Feeder:
         else:
             self.__process_tracks(duration)
 
-    def stage_transcode_waiting(self, duration : float ):
+    def stage_transcode_waiting(self, duration : float ) -> None:
         self.__append_jobfile("INFO", "ARM: Waiting for transcoding slot")
 
         time.sleep(duration)
 
-    def stage_transcoding(self, duration : float ):
+    def stage_transcoding(self, duration : float ) -> None:
         self.__append_jobfile("INFO", "HandBrake: Reading source")
 
         protection = False
@@ -279,7 +278,7 @@ class Feeder:
         
         time.sleep(duration)
 
-    def stage_postprocessing(self, duration : float ):
+    def stage_postprocessing(self, duration : float ) -> None:
         use_make_mkv = arm_ripper.rip_with_mkv(self.job, 0)
 
         logging.info(f"Transcode status: [{self.job.config.SKIP_TRANSCODE}] and MakeMKV Status: [{use_make_mkv}]")
@@ -322,7 +321,7 @@ class Feeder:
         logging.info("************* ARM processing complete *************")
 
     # setup
-    def make_drive(self, drive_mount_id):
+    def make_drive(self, drive_mount_id : int) -> SystemDrives:
         drive = SystemDrives()
         drive.serial_id = f"MOCK-MATSHITA-SR{drive_mount_id}"
         drive.maker = "Mock"
@@ -343,7 +342,7 @@ class Feeder:
         drive.drive_mode = self.drive_mode
         return drive
 
-    def make_config(self, job):
+    def make_config(self, job : Job) -> Config:
         values = {
             "VIDEOTYPE": "movie",
             "MINLENGTH": "600",
@@ -364,7 +363,7 @@ class Feeder:
         # dev/config/arm.yaml
         return Config(cfg.arm_config, job.job_id)
 
-    def make_job(self):
+    def make_job(self) -> Job:
         # Bypass ARM's Job.__init__() because it probes real hardware.
         # class_manager.new_instance() still creates a properly
         # SQLAlchemy-instrumented instance.
@@ -427,14 +426,14 @@ class Feeder:
 
         return job
 
-    def clear(self):
+    def clear(self) -> None:
         db.session.query(Track).delete()
         db.session.query(Config).delete()
         db.session.query(Job).delete()
         db.session.query(SystemDrives).delete()
         db.session.commit()
 
-    def __create_job_paths(self, job):
+    def __create_job_paths(self, job : Job) -> None:
         job_title       = utils.fix_job_title(job)
 
         self.type_sub_folder = utils.convert_job_type(job.video_type)
@@ -493,7 +492,7 @@ class Feeder:
         logging.info(f"Logfile: {self.log_path}")
 
     # simulate
-    def __finish_simulation_success( self ):
+    def __finish_simulation_success( self ) -> None:
         self.job.status = JobState.SUCCESS.value
         self.job.ejected = True
         self.drive.tray = CDS.DISC_OK
@@ -505,7 +504,7 @@ class Feeder:
 
         db.session.commit()
 
-    def __finish_simulation_failure( self, error : str ):
+    def __finish_simulation_failure( self, error : str ) -> None:
         self.job.status = JobState.FAILURE.value
         self.job.errors = str(error)
         self.drive.tray = CDS.ERROR
@@ -520,10 +519,13 @@ class Feeder:
 
         db.session.commit()
 
-    def __finish_simulation(self, final_outcome):
+    def __finish_simulation(self, final_outcome : str) -> None:
         pass
 
-    def run_simulation(self, total_duration_seconds: int, final_outcome: str = JobState.SUCCESS.value, target_state: str = None):
+    def run_simulation(self, 
+                       total_duration_seconds : int, 
+                       final_outcome : str = JobState.SUCCESS.value, 
+                       target_state : str = None) -> None:
         drive = SystemDrives.query.filter_by(
             mount=self.drive_mount
         ).first()
