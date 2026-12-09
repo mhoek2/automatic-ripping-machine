@@ -19,7 +19,7 @@ from arm.models.job import Job, JobState, JobStateGroup
 from arm.models.track import Track, TrackState
 from arm.models.system_drives import SystemDrives, CDS
 from arm.models.config import Config
-from arm.ripper.makemkv import manual_trackselect_wait
+from arm.ripper.makemkv import manual_trackselect_wait, progress_log
 from arm.ripper import utils, makemkv, arm_ripper, logger
 
 import re
@@ -98,13 +98,10 @@ class Feeder:
             
         return tracks
 
-    def __make_progress_log(self, job : Job) -> str:
-        progress_dir = Path("/home/arm/logs") / "progress"  
-        progress_dir.mkdir(parents=True, exist_ok=True)
-        
-        progress_path = progress_dir / f"{job.job_id}.log"
+    def __makemkv_progress_log(self, job: Job) -> str:
+        progress_path = Path(progress_log(job))
+        progress_path.parent.mkdir(parents=True, exist_ok=True)
         progress_path.write_text("", encoding="utf-8")
-        
         return str(progress_path)
 
     def __append_makemkv_progress(self, current : int, total : int = 1000, maximum : int = 1000) -> None:
@@ -461,7 +458,7 @@ class Feeder:
 
         self.__create_job_paths(job)
 
-        self.progress_path = self.__make_progress_log(job)
+        self.progress_path = self.__makemkv_progress_log(job)
 
         logging.info(f"Created job {job.job_id}: {self.movie['title']} [{job.status}]")
         logging.info(f"IMDb: {self.movie['imdb_id']}")
