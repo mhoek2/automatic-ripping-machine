@@ -124,7 +124,7 @@ def jobdetail_track():
 
 	manual_trackselect_enabled = (
 		job.manual_mode
-		and job.status == JobState.VIDEO_WAITING.value
+		and job.status == JobState.VIDEO_WAITING
 		and not job.manual_start
 	)
 
@@ -393,11 +393,11 @@ def feed_json():
             'search': {'funct': json_api.search, 'args': ('searchq',)},
             'getfailed': {
                 'funct': json_api.get_x_jobs,
-                'args': (JobState.FAILURE.value,),
+                'args': (JobState.FAILURE,),
             },
             'getsuccessful': {
                 'funct': json_api.get_x_jobs,
-                'args': (JobState.SUCCESS.value,),
+                'args': (JobState.SUCCESS,),
             },
             'getalljobs': {
                 'funct': json_api.get_x_jobs,

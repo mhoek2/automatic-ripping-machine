@@ -609,16 +609,16 @@ def makemkv_info(job : Job, select=None, index=9999, options=None):
     info_options = ["info", "--cache=1"] + options + [f"disc:{index:d}", f"--minlength={job.config.MINLENGTH}"]
     wait_time = job.config.MANUAL_WAIT_TIME
     max_processes = cfg.arm_config["MAX_CONCURRENT_MAKEMKVINFO"]
-    job.status = JobState.VIDEO_WAITING.value
+    job.status = JobState.VIDEO_WAITING
     db.session.commit()
     utils.sleep_check_process("makemkvcon", max_processes, sleep=(10, wait_time, 10))
-    job.status = JobState.VIDEO_INFO.value
+    job.status = JobState.VIDEO_INFO
     db.session.commit()
     try:
         yield from run(info_options, select)
     finally:
         logging.info("MakeMKV info exits.")
-        job.status = JobState.VIDEO_WAITING.value
+        job.status = JobState.VIDEO_WAITING
         db.session.commit()
         if max_processes:
             logging.info(f"Penalty {wait_time}s")
@@ -627,7 +627,7 @@ def makemkv_info(job : Job, select=None, index=9999, options=None):
             sleep(wait_time)
         # sleep here until all processes finish (hopefully)
         utils.sleep_check_process("makemkvcon", max_processes, sleep=wait_time)
-        job.status = JobState.VIDEO_RIPPING.value
+        job.status = JobState.VIDEO_RIPPING
         db.session.commit()
 
 
@@ -949,7 +949,7 @@ def process_single_tracks(job : Job, rawpath : str , mode: str):
 
 def process_manual_tracks(job : Job, rawpath : str):
     # Stop/hold job and set status to waiting
-    job.status = JobState.VIDEO_WAITING.value
+    job.status = JobState.VIDEO_WAITING
     job.stop_time = datetime.now()
     db.session.commit()
 
@@ -957,7 +957,7 @@ def process_manual_tracks(job : Job, rawpath : str):
     # Notify user: tracks are ready and wait for 30 minutes
     if manual_trackselect_wait(job): 
         # Response from user provided, process requested tracks
-        job.status = JobState.VIDEO_RIPPING.value
+        job.status = JobState.VIDEO_RIPPING
         job.stop_time = None
         db.session.commit()
         process_single_tracks(job, rawpath, 'manual')

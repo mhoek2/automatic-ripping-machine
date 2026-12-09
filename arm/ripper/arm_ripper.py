@@ -69,7 +69,7 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
     logging.debug(f"Using MakeMKV: [{use_make_mkv}]")
     if use_make_mkv:
         logging.info("************* Ripping disc with MakeMKV *************")
-        _job_update_status(job, JobState.VIDEO_RIPPING.value)
+        _job_update_status(job, JobState.VIDEO_RIPPING)
 
         try:
             makemkv_out_path = makemkv.makemkv(job)
@@ -113,7 +113,7 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
     validate_tracks(job)
 
     # Move to final folder
-    _job_update_status(job, JobState.POSTPROCESSING_MOVING.value)
+    _job_update_status(job, JobState.POSTPROCESSING_MOVING)
     all_moved = move_files_post(transcode_out_path, job)
 
     # Movie the movie poster if we have one - no longer needed, now handled by save_movie_poster   
@@ -150,7 +150,7 @@ def validate_tracks(job):
     tracks = job.tracks.all()
     failed_tracks = [
         track for track in tracks
-        if not track.ripped and track.status != TrackState.TRACK_SKIPPED.value
+        if not track.ripped and track.status != TrackState.TRACK_SKIPPED
     ]
 
     if failed_tracks:
@@ -171,7 +171,7 @@ def start_transcode(job, logfile, raw_in_path, transcode_out_path, protection):
     :return: None
     """
     # Update db with transcoding status
-    _job_update_status(job, JobState.TRANSCODE_ACTIVE.value)
+    _job_update_status(job, JobState.TRANSCODE_ACTIVE)
 
     finished : bool = False
 
@@ -227,7 +227,7 @@ def start_transcode(job, logfile, raw_in_path, transcode_out_path, protection):
             _job_notificaton(job, f"{job.title} {constants.TRANSCODE_COMPLETE}")
             
         # After transcoding update db status back to active
-        _job_update_status(job, JobState.IDLE.value) # why ??
+        _job_update_status(job, JobState.IDLE) # why ??
 
     else:
         logging.info("Invalid transcoding option selected. Skipping transcode."
@@ -259,7 +259,7 @@ def move_files_post(transcode_out_path : str, job : Job) -> bool:
 
     # set track status to waiting
     for track in tracks:
-        track.status = TrackState.TRACK_WAITING.value
+        track.status = TrackState.TRACK_WAITING
     db.session.commit()
 
     if job.video_type == "series":

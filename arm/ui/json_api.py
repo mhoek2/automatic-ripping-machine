@@ -61,7 +61,7 @@ def serialize_job_results(jobs : list[Job]):
         
         result['manual_trackselect_enabled'] = (
             job.manual_mode
-            and job.status == JobState.VIDEO_WAITING.value
+            and job.status == JobState.VIDEO_WAITING
             and len(tracks) > 0
             and not job.manual_start
         )
@@ -153,19 +153,19 @@ def process_logfile(logfile, job, job_results):
     # rework this..
 
     if job.disctype in {"dvd", "bluray"}:
-        if job.status == JobState.VIDEO_RIPPING.value:
+        if job.status == JobState.VIDEO_RIPPING:
             app.logger.debug("using mkv - " + logfile)
             return process_operation_status(job, job_results)
         
-        elif job.status == JobState.TRANSCODE_ACTIVE.value:
+        elif job.status == JobState.TRANSCODE_ACTIVE:
             app.logger.debug("using handbrake")
             return process_handbrake_logfile(logfile, job, job_results)
         
-    elif job.disctype == "music" and job.status == JobState.AUDIO_RIPPING.value:
+    elif job.disctype == "music" and job.status == JobState.AUDIO_RIPPING:
         app.logger.debug("using audio disc")
         return process_audio_logfile(job.logfile, job, job_results)
     
-    if job.status == JobState.POSTPROCESSING_MOVING.value:
+    if job.status == JobState.POSTPROCESSING_MOVING:
         return process_operation_status(job, job_results)
 
     return job_results
@@ -471,7 +471,7 @@ def abandon_job(job_id):
 
     # Kill the process id
     job = Job.query.get(int(job_id))
-    job.status = JobState.FAILURE.value
+    job.status = JobState.FAILURE
     try:
         terminate_process(job.pid)
     except Exception as err:

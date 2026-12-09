@@ -612,19 +612,19 @@ def rip_music(job, logfile):
             cmd = f'abcde -d "{job.devpath}" >> "{os.path.join(job.config.LOGPATH, logfile)}" 2>&1'
 
         logging.debug(f"Sending command: {cmd}")
-        args = {"status": JobState.AUDIO_RIPPING.value}
+        args = {"status": JobState.AUDIO_RIPPING}
         database_updater(args, job)
 
         try:
             # TODO check output and confirm all tracks ripped; find "Finished\.$"
             subprocess.check_output(cmd, shell=True).decode("utf-8")
             logging.info("abcde call successful")
-            args = {"status": JobState.IDLE.value}
+            args = {"status": JobState.IDLE}
             database_updater(args, job)
             return True
         except subprocess.CalledProcessError as ab_error:
             err = f"Call to abcde failed with code: {ab_error.returncode} ({ab_error.output})"
-            args = {"status": JobState.FAILURE.value, "errors": err}
+            args = {"status": JobState.FAILURE, "errors": err}
             database_updater(args, job)
             logging.error(err)
     return False
@@ -670,7 +670,7 @@ def rip_data(job : Job):
             # Don't remove raw_path below, the image there is the only copy
             err = f"Data image could not be moved to '{full_final_file}'. It was kept at '{incomplete_filename}'"
             logging.error(err)
-            database_updater({"status": JobState.FAILURE.value, "errors": err}, job)
+            database_updater({"status": JobState.FAILURE, "errors": err}, job)
             return False
         logging.info("Data rip call successful")
         success = True
@@ -678,7 +678,7 @@ def rip_data(job : Job):
         err = f"Data rip failed with code: {dd_error.returncode}({dd_error.output})"
         logging.error(err)
         os.unlink(incomplete_filename)
-        args = {"status": JobState.FAILURE.value, "errors": err}
+        args = {"status": JobState.FAILURE, "errors": err}
         database_updater(args, job)
     try:
         logging.info(f"Trying to remove raw_path: '{raw_path}'")
@@ -880,9 +880,9 @@ def clean_old_jobs():
         else:
             logging.info(f"Job #{job.job_id} with PID {job.pid} has been abandoned."
                          f"Updating job status to fail.")
-            job.status = JobState.FAILURE.value
+            job.status = JobState.FAILURE
             db.session.commit()
-            database_updater({'status': JobState.FAILURE.value}, job)
+            database_updater({'status': JobState.FAILURE}, job)
 
 
 def check_ip():
@@ -1012,7 +1012,7 @@ def job_dupe_check(job):
         logging.info("Disc title 'None' not searched in database")
         return False
     else:
-        previous_rips = Job.query.filter_by(label=job.label, status=JobState.SUCCESS.value)
+        previous_rips = Job.query.filter_by(label=job.label, status=JobState.SUCCESS)
         results = {}
         i = 0
         for j in previous_rips:
@@ -1058,7 +1058,7 @@ def check_for_meta_wait(job):
         logging.info(f"Waiting {job.config.MANUAL_WAIT_TIME} seconds for manual override.")
 
         database_updater({
-            "status"    : JobState.MANUAL_WAIT_STARTED.value,
+            "status"    : JobState.MANUAL_WAIT_STARTED,
             "stop_time" : datetime.datetime.now()
         }, job)
 
@@ -1079,7 +1079,7 @@ def check_for_meta_wait(job):
                 break
 
         database_updater({
-            "status"        : JobState.IDLE.value,
+            "status"        : JobState.IDLE,
             "stop_time" : None
         }, job)
 

@@ -25,11 +25,11 @@ def ffmpeg_sleep_check(job : Job):
     updates the job state via the database_updater helper.
     """
     logging.debug("FFMPEG starting.")
-    utils.database_updater({"status": JobState.TRANSCODE_WAITING.value}, job)
+    utils.database_updater({"status": JobState.TRANSCODE_WAITING}, job)
 
     utils.sleep_check_process(cfg.arm_config["FFMPEG_CLI"], int(cfg.arm_config["MAX_CONCURRENT_TRANSCODES"]))
-    logging.debug(f"Setting job status to '{JobState.TRANSCODE_ACTIVE.value}'")
-    utils.database_updater({"status": JobState.TRANSCODE_ACTIVE.value}, job)
+    logging.debug(f"Setting job status to '{JobState.TRANSCODE_ACTIVE}'")
+    utils.database_updater({"status": JobState.TRANSCODE_ACTIVE}, job)
 
 
 def correct_ffmpeg_settings(job : Job):

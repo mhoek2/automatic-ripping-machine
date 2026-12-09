@@ -136,7 +136,7 @@ def main():
             utils.notify(job, constants.NOTIFY_TITLE, f"Music CD: {job.title} {constants.PROCESS_COMPLETE}")
             utils.scan_emby()
             # This shouldn't be needed. but to be safe
-            job.status = JobState.SUCCESS.value
+            job.status = JobState.SUCCESS
             db.session.commit()
         else:
             logging.critical("Music rip failed.  See previous errors.  Exiting. ")
@@ -212,7 +212,7 @@ def setup():
 
     logging.info(f"************* Starting ARM processing at {datetime.datetime.now()} *************")
     # Set job status and start time
-    job.status = JobState.IDLE.value
+    job.status = JobState.IDLE
     job.start_time = datetime.datetime.now()
     utils.database_adder(job)
     # Sleep to lower chances of db locked - unlikely to be needed
@@ -270,7 +270,7 @@ def run():
                 f"ARM encountered a fatal error processing {job.title}. "
                 f"Check the logs for more details. {error}"
             )
-            job.status = JobState.FAILURE.value
+            job.status = JobState.FAILURE
             job.errors = str(error)
         else:
             utils.notify(
@@ -282,7 +282,7 @@ def run():
         # Possibly add cleanup section here for failed job files
     else:
         if job:
-            job.status = JobState.SUCCESS.value
+            job.status = JobState.SUCCESS
     finally:
         if job:
             job.eject()  # each job stores its eject status, so it is safe to call.

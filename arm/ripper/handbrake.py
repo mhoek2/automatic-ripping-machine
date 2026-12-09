@@ -86,11 +86,11 @@ def handbrake_sleep_check(job : Job):
     drive associated to the job is ejected at this point.
     """
     logging.debug("Handbrake starting.")
-    utils.database_updater({"status": JobState.TRANSCODE_WAITING.value}, job)
+    utils.database_updater({"status": JobState.TRANSCODE_WAITING}, job)
     # TODO: send a notification that jobs are waiting ?
     utils.sleep_check_process("HandBrakeCLI", int(cfg.arm_config["MAX_CONCURRENT_TRANSCODES"]))
-    logging.debug(f"Setting job status to '{JobState.TRANSCODE_ACTIVE.value}'")
-    utils.database_updater({"status": JobState.TRANSCODE_ACTIVE.value}, job)
+    logging.debug(f"Setting job status to '{JobState.TRANSCODE_ACTIVE}'")
+    utils.database_updater({"status": JobState.TRANSCODE_ACTIVE}, job)
 
 
 def handbrake_main_feature(src_path : str, out_path : str, logfile : str, job : Job) -> None:

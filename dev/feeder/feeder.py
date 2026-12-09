@@ -29,28 +29,28 @@ from movies import MOVIES
 
 class Feeder:
     SIMULATION_STAGES = [
-        {"state": JobState.IDLE.value,                  "name": "Initializing / Identifying", "weight": 0.1,  "function": "stage_initializing"},
-        {"state": JobState.MANUAL_WAIT_STARTED.value,   "name": "Waiting Manual Meta",        "weight": 0.1,  "function": "stage_manual_meta_wait"},
-        {"state": JobState.VIDEO_INFO.value,            "name": "Reading Disc Info",          "weight": 0.2,  "function": "stage_reading_disc_info"},
-        {"state": JobState.VIDEO_RIPPING.value,         "name": "Ripping with MakeMKV",       "weight": 0.75, "function": "stage_ripping"},
-        {"state": JobState.TRANSCODE_WAITING.value,     "name": "Waiting for Transcoding",    "weight": 0.05, "function": "stage_transcode_waiting"},
-        {"state": JobState.TRANSCODE_ACTIVE.value,      "name": "Transcoding with HandBrake", "weight": 0.2,  "function": "stage_transcoding"},
-        {"state": JobState.POSTPROCESSING_MOVING.value, "name": "Moving Files & Finishing",   "weight": 0.1,  "function": "stage_postprocessing"},
+        {"state": JobState.IDLE,                    "name": "Initializing / Identifying", "weight": 0.1,  "function": "stage_initializing"},
+        {"state": JobState.MANUAL_WAIT_STARTED,     "name": "Waiting Manual Meta",        "weight": 0.1,  "function": "stage_manual_meta_wait"},
+        {"state": JobState.VIDEO_INFO,              "name": "Reading Disc Info",          "weight": 0.2,  "function": "stage_reading_disc_info"},
+        {"state": JobState.VIDEO_RIPPING,           "name": "Ripping with MakeMKV",       "weight": 0.75, "function": "stage_ripping"},
+        {"state": JobState.TRANSCODE_WAITING,       "name": "Waiting for Transcoding",    "weight": 0.05, "function": "stage_transcode_waiting"},
+        {"state": JobState.TRANSCODE_ACTIVE,        "name": "Transcoding with HandBrake", "weight": 0.2,  "function": "stage_transcoding"},
+        {"state": JobState.POSTPROCESSING_MOVING,   "name": "Moving Files & Finishing",   "weight": 0.1,  "function": "stage_postprocessing"},
     ]
 
     FEEDER_SCENARIOS = {
         "clear"             : None,
         "simulate"          : None,
-        "completed"         : JobState.SUCCESS.value,
-        "success"           : JobState.SUCCESS.value,
-        "fail"              : JobState.FAILURE.value,
-        "active"            : JobState.IDLE.value,
-        "waiting"           : JobState.MANUAL_WAIT_STARTED.value,
-        "ripping"           : JobState.VIDEO_RIPPING.value,
-        "info"              : JobState.VIDEO_INFO.value,
-        "transcoding"       : JobState.TRANSCODE_ACTIVE.value,
-        "waiting_transcode" : JobState.TRANSCODE_WAITING.value,
-        "moving"            : JobState.POSTPROCESSING_MOVING.value,
+        "completed"         : JobState.SUCCESS,
+        "success"           : JobState.SUCCESS,
+        "fail"              : JobState.FAILURE,
+        "active"            : JobState.IDLE,
+        "waiting"           : JobState.MANUAL_WAIT_STARTED,
+        "ripping"           : JobState.VIDEO_RIPPING,
+        "info"              : JobState.VIDEO_INFO,
+        "transcoding"       : JobState.TRANSCODE_ACTIVE,
+        "waiting_transcode" : JobState.TRANSCODE_WAITING,
+        "moving"            : JobState.POSTPROCESSING_MOVING,
     }
 
     def __init__( self ) -> None:
@@ -218,7 +218,7 @@ class Feeder:
             logging.info(f"[{datetime.now().strftime('%H:%M:%S')}] Use manual mode")
             
             # Stop/hold job and set status to waiting
-            self.job.status = JobState.VIDEO_WAITING.value
+            self.job.status = JobState.VIDEO_WAITING
             self.job.stop_time = datetime.now()
             db.session.commit()
 
@@ -226,7 +226,7 @@ class Feeder:
             # Notify user: tracks are ready and wait for 30 minutes
             if manual_trackselect_wait(self.job): 
                 # Response from user provided, process requested tracks
-                self.job.status = JobState.VIDEO_RIPPING.value
+                self.job.status = JobState.VIDEO_RIPPING
                 self.job.stop_time = None # reset
                 db.session.commit()
 
@@ -349,8 +349,8 @@ class Feeder:
 
         now = datetime.now()
         finished = self.status in (
-            JobState.SUCCESS.value,
-            JobState.FAILURE.value,
+            JobState.SUCCESS,
+            JobState.FAILURE,
         )
 
         job.arm_version = "dev"
@@ -387,12 +387,12 @@ class Feeder:
         job.mountpoint = f"/mnt/{self.drive.mount}"
 
         job.hasnicetitle = True
-        job.errors = "Mock ripping error" if self.status == JobState.FAILURE.value else None
+        job.errors = "Mock ripping error" if self.status == JobState.FAILURE else None
         job.disctype = "dvd"
         job.label = utils.clean_for_filename(self.movie['title'])
         job.path = ""
 
-        job.ejected = self.status == JobState.SUCCESS.value
+        job.ejected = self.status == JobState.SUCCESS
         job.updated = False
         job.is_iso = False
         job.manual_start = False
@@ -467,7 +467,7 @@ class Feeder:
 
     # simulate
     def __finish_simulation_success( self ) -> None:
-        self.job.status = JobState.SUCCESS.value
+        self.job.status = JobState.SUCCESS
         self.job.ejected = True
         self.drive.tray = CDS.DISC_OK
 
@@ -479,7 +479,7 @@ class Feeder:
         db.session.commit()
 
     def __finish_simulation_failure( self, error : str ) -> None:
-        self.job.status = JobState.FAILURE.value
+        self.job.status = JobState.FAILURE
         self.job.errors = str(error)
         self.drive.tray = CDS.ERROR
 
@@ -498,7 +498,7 @@ class Feeder:
 
     def run_simulation(self, 
                        total_duration_seconds : int, 
-                       final_outcome : str = JobState.SUCCESS.value, 
+                       final_outcome : str = JobState.SUCCESS, 
                        target_state : str = None) -> None:
         drive = SystemDrives.query.filter_by(
             mount=self.drive_mount
@@ -544,10 +544,10 @@ class Feeder:
 
             # create job and simulate till requested state
             target_state            = self.FEEDER_SCENARIOS[self.command]
-            self.status             = JobState.IDLE.value
+            self.status             = JobState.IDLE
             self.populate()
             
-            final_outcome           = JobState.FAILURE.value if self.command == "fail" else JobState.SUCCESS.value
+            final_outcome           = JobState.FAILURE if self.command == "fail" else JobState.SUCCESS
             stop_state              = None if self.command in ("success", "completed", "fail") else target_state
 
             # sanity checks for job
@@ -574,10 +574,10 @@ class Feeder:
                     self.__finish_simulation_failure(error)
             else:
                 if self.job:
-                    if final_outcome == JobState.SUCCESS.value:
+                    if final_outcome == JobState.SUCCESS:
                         self.__finish_simulation_success()
             
-                    elif final_outcome == JobState.FAILURE.value:
+                    elif final_outcome == JobState.FAILURE:
                         self.__finish_simulation_failure("Mock simulation planned failure")
             
                     self.drive.release_current_job()
