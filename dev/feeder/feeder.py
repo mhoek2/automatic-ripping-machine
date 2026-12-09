@@ -20,7 +20,7 @@ from arm.models.track import Track, TrackState
 from arm.models.system_drives import SystemDrives, CDS
 from arm.models.config import Config
 from arm.ripper.makemkv import manual_trackselect_wait
-from arm.ripper import utils, makemkv, arm_ripper
+from arm.ripper import utils, makemkv, arm_ripper, logger
 
 import re
 from time import strftime
@@ -111,44 +111,22 @@ class Feeder:
         with open(self.progress_path, "a", encoding="utf-8") as log_file:
             log_file.write(f"PRGV:{current},{total},{maximum}\n")
 
-    def __make_logfile(self):
-        log_dir = Path("/home/arm/logs")
-        log_dir.mkdir(parents=True, exist_ok=True)
-        safe_title = re.sub(r'[<>:"/\\|?*]', "", self.movie["title"])
-        safe_title = re.sub(r"\s+", "_", safe_title).strip(" .")
-        log_path = log_dir / f"{safe_title}.log"
-        now = datetime.now()
-        
-        with log_path.open("w", encoding="utf-8") as log_file:
-            log_file.write(f"{now.strftime('%Y-%m-%d %H:%M:%S')} [INFO] ARM: Starting Automatic Ripping Machine\n")
-            log_file.write(f"{now.strftime('%Y-%m-%d %H:%M:%S')} [INFO] ARM: Job initialized for {self.movie['title']} ({self.movie['year']})\n")
-            log_file.write(f"{now.strftime('%Y-%m-%d %H:%M:%S')} [INFO] ARM: Detected virtual Blu-ray drive at {self.drive.mount}\n")
-            log_file.write(f"{now.strftime('%Y-%m-%d %H:%M:%S')} [INFO] ARM: Initial status: {self.status}\n")
-            
-        return str(log_path)
-
-    def __append_jobfile(self, level : str,  message : str) -> None:
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        
-        with Path(self.log_path).open("a", encoding="utf-8") as log_file:
-            log_file.write(f"{timestamp} [{level}] {message}\n")
-
     # stages
     def stage_initializing(self, duration : float ) -> None:
-        self.__append_jobfile("INFO", "ARM: Starting title identification")
-        self.__append_jobfile("INFO", "ARM: Title identification completed")
+        logging.info("ARM: Starting title identification")
+        logging.info("ARM: Title identification completed")
         
         time.sleep(duration)
 
     def stage_manual_meta_wait(self, duration : float ) -> None:  
         if self.job.config.MANUAL_WAIT:
-            self.__append_jobfile( "INFO", f"Waiting {self.job.config.MANUAL_WAIT_TIME} seconds for manual override.")
+            logging.info(f"Waiting {self.job.config.MANUAL_WAIT_TIME} seconds for manual override.")
 
             utils.check_for_meta_wait(self.job)
 
         # skip this step
         else:
-            self.__append_jobfile( "INFO", f"MANUAL_WAIT disabled")
+            logging.info(f"MANUAL_WAIT disabled")
 
     def stage_reading_disc_info(self, duration : float ) -> None:
         time.sleep(3.0)
@@ -157,15 +135,15 @@ class Feeder:
         db.session.add_all(self.tracks)
         db.session.commit()
         
-        self.__append_jobfile("INFO", "ARM: Reading disc information")
-        self.__append_jobfile("INFO", "ARM: Found 3 titles on disc")
+        logging.info("ARM: Reading disc information")
+        logging.info("ARM: Found 3 titles on disc")
 
         time.sleep(duration)
 
     def __process_tracks(self, duration : float ) -> None:
-        self.__append_jobfile("INFO", "MakeMKV: Starting disc rip")
+        logging.info("MakeMKV: Starting disc rip")
         self.__append_makemkv_progress(0)
-        self.__append_jobfile("INFO", "MakeMKV: Ripping main feature")
+        logging.info("MakeMKV: Ripping main feature")
 
         for track in self.tracks:
             # auto-mode marks all tracks to process first.
@@ -207,7 +185,7 @@ class Feeder:
                     progress = min(100, int(elapsed / track_duration * 100))
 
                     self.__append_makemkv_progress(progress * 10)
-                    self.__append_jobfile("INFO", f"MakeMKV: Ripping progress {progress}%")
+                    logging.info(f"MakeMKV: Ripping progress {progress}%")
                     track.set_makemkv_progress(progress)
                     self.job.operation_progress = progress
                     db.session.commit()
@@ -220,7 +198,7 @@ class Feeder:
                 db.session.commit()
                 continue
 
-            self.__append_jobfile("INFO", "MakeMKV: rip completed")
+            logging.info("MakeMKV: rip completed")
             track.filesize = os.path.getsize(filename)
             track.ripped = True
             track.status = TrackState.TRACK_RIPPED
@@ -266,15 +244,15 @@ class Feeder:
             self.__process_tracks(duration)
 
     def stage_transcode_waiting(self, duration : float ) -> None:
-        self.__append_jobfile("INFO", "ARM: Waiting for transcoding slot")
+        logging.info("ARM: Waiting for transcoding slot")
 
         time.sleep(duration)
 
     def stage_transcoding(self, duration : float ) -> None:
-        self.__append_jobfile("INFO", "HandBrake: Reading source")
+        logging.info("HandBrake: Reading source")
 
         protection = False
-        arm_ripper.start_transcode(self.job, self.log_path, self.transcode_in_path, self.transcode_out_path, protection)
+        arm_ripper.start_transcode(self.job, self.log_file, self.transcode_in_path, self.transcode_out_path, protection)
         
         time.sleep(duration)
 
@@ -380,7 +358,6 @@ class Feeder:
 
         job.arm_version = "dev"
         job.crc_id = f"MOCK-{self.movie['imdb_id']}"
-        job.logfile = self.log_path
         job.start_time = now# - timedelta(minutes=42)
         #job.stop_time = now if finished else None
         #job.job_length = "00:42:00"
@@ -415,7 +392,7 @@ class Feeder:
         job.hasnicetitle = True
         job.errors = "Mock ripping error" if self.status == JobState.FAILURE.value else None
         job.disctype = "dvd"
-        job.label = "MOCK_DVD"
+        job.label = utils.clean_for_filename(self.movie['title'])
         job.path = ""
 
         job.ejected = self.status == JobState.SUCCESS.value
@@ -471,16 +448,16 @@ class Feeder:
         db.session.add(self.drive)
         db.session.flush()
 
-        self.log_path = self.__make_logfile()
         job = self.make_job()
-        db.session.add(job)
-        db.session.flush()
+        job.logfile = self.log_file = logger.setup_job_log(job)
+        utils.database_adder(job)
+        # Sleep to lower chances of db locked - unlikely to be needed
+        time.sleep(1)
 
         self.drive.job_id_current = job.job_id
 
         self.config = self.make_config( job )
-        db.session.add(self.config)
-        db.session.commit()
+        utils.database_adder(self.config)
 
         self.__create_job_paths(job)
 
@@ -489,7 +466,7 @@ class Feeder:
         logging.info(f"Created job {job.job_id}: {self.movie['title']} [{job.status}]")
         logging.info(f"IMDb: {self.movie['imdb_id']}")
         logging.info(f"Drive: {self.drive.mount} (tray: {self.drive.tray.name})")
-        logging.info(f"Logfile: {self.log_path}")
+        logging.info(f"Logfile: {self.log_file}")
 
     # simulate
     def __finish_simulation_success( self ) -> None:
