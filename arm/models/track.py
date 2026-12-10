@@ -36,6 +36,7 @@ class Track(db.Model):
     filesize        = db.Column(db.BigInteger, default=0)
     move_progress   = db.Column(db.Integer, default=0)
     makemkv_progress = db.Column(db.Integer, default=0)
+    transcode_progress = db.Column(db.Integer, default=0)
 
     def __init__(self, job_id, track_number, length, aspect_ratio,
                  fps, main_feature, source, basename, filename,
@@ -57,6 +58,7 @@ class Track(db.Model):
         self.filesize       = filesize
         self.move_progress  = 0
         self.makemkv_progress = 0
+        self.transcode_progress = 0
 
     def __repr__(self):
         return f'<Track {self.track_number}>'
@@ -64,6 +66,10 @@ class Track(db.Model):
     def __str__(self):
         """Returns a string of the object"""
         return self.__class__.__name__ + ": " + self.track_number
+
+    def set_transcode_progress( self, progress : int ):
+        self.transcode_progress = progress
+        db.session.commit()
 
     def set_makemkv_progress( self, progress : int ):
         self.makemkv_progress = progress
