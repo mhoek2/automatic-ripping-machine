@@ -232,7 +232,7 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
     db.session.commit()
 
     # Getting the main feature track, selecting based on the info just gathered
-    track = job.tracks.filter_by(main_feature=True).first()
+    track : Track = job.tracks.filter_by(main_feature=True).first()
     if track is None:
         msg = "No main feature found by FFMPEG. Turn main_feature to false in arm.yml and try again."
         logging.error(msg)
@@ -255,12 +255,18 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
                                  f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
 
         # Transcode the main feature
-        run_transcode_cmd(src_path, out_file_path, job)
+        run_transcode_cmd(src_path, out_file_path, job, track)
         logging.info("FFmpeg call successful")
         
-        # Update the status of the job as transcoded
+        # Update the status of the track as transcoded
         track.status = TrackState.TRACK_TRANSCODED
-   
+        track.ripped = True
+        track.set_transcode_progress(100)
+        db.session.commit()
+
+        logging.info(PROCESS_COMPLETE)
+        logging.debug(f"\n\r{job.pretty_table()}")
+
     except subprocess.CalledProcessError as error:
         encoder = "FFmpeg"
         err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
@@ -270,12 +276,6 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
         track.error = err
         db.session.commit()
         raise utils.RipperException(err) from error
-
-    logging.info(PROCESS_COMPLETE)
-    logging.debug(f"\n\r{job.pretty_table()}")
-    track.ripped = True
-    db.session.commit()
-
 
 def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
     """
@@ -338,12 +338,18 @@ def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
             subprocess.check_output((f"mkdir -p {shlex.quote(out_path)} "
                                      f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
 
-            run_transcode_cmd(src_path, out_file_path, job)
+            run_transcode_cmd(src_path, out_file_path, job, track)
             logging.info("FFmpeg call successful")
 
-            # Update the status of the job as transcoded
+            # Update the status of the track as transcoded
             track.status = TrackState.TRACK_TRANSCODED
-    
+            track.ripped = True
+            track.set_transcode_progress(100)
+            db.session.commit()
+
+            logging.info(PROCESS_COMPLETE)
+            logging.debug(f"\n\r{job.pretty_table()}")
+
         except subprocess.CalledProcessError as error:
             encoder = "FFmpeg"
             err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
@@ -352,14 +358,7 @@ def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
             track.status = TrackState.TRACK_FAILURE
             track.error = err
             db.session.commit()
-            raise
-
-        track.ripped = True
-        db.session.commit()
-
-    logging.info(PROCESS_COMPLETE)
-    logging.debug(f"\n\r{job.pretty_table()}")
-
+            raise utils.RipperException(err) from error
 
 def get_track_info(src_path : str, job : Job):
     """
@@ -405,7 +404,8 @@ def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
 
     # Match file to track, build a list and set matched tracks to status: waiting
     # This will fail if the directory raw gets deleted
-    tracks = []
+    tracks: list[tuple[str, Track]] = []
+
     for file in os.listdir(src_path):
         dest_file = os.path.splitext(file)[0]
         track = job.tracks.filter_by(filename=dest_file + ".mkv").first()
@@ -451,12 +451,17 @@ def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
                                      f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
                 
             # Actually transcoding the file to the output location & updating the db with the status
-            run_transcode_cmd(src_file_path, out_file_path, job)
+            run_transcode_cmd(src_file_path, out_file_path, job, track)
             logging.info("FFmpeg call successful")
             
             # Update the status of the track as transcoded
             track.status = TrackState.TRACK_TRANSCODED
+            track.ripped = True
+            track.set_transcode_progress(100)
             db.session.commit()
+
+            logging.info(PROCESS_COMPLETE)
+            logging.debug(f"\n\r{job.pretty_table()}")
 
         except subprocess.CalledProcessError as error:
             encoder = "FFmpeg"
@@ -467,16 +472,25 @@ def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
             db.session.commit()
             raise utils.RipperException(err) from error
 
-    logging.info(PROCESS_COMPLETE)
-    logging.debug(f"\n\r{job.pretty_table()}")
-
-
-def run_transcode_cmd(src_file : str, out_file : str, job : Job, ff_pre_args : str ="", ff_post_args : str =""):
+def run_transcode_cmd(src_file : str, out_file : str, job : Job, track : Track, ff_pre_args : str ="", ff_post_args : str =""):
     """
     Run the FFmpeg command and capture the progress for the progress bar in the ui
     """
     if not ff_pre_args or not ff_post_args:
         ff_pre_args, ff_post_args = correct_ffmpeg_settings(job)
+
+    last_progress = -1
+
+    def update_progress(percentage):
+        nonlocal last_progress
+        progress = int(percentage)
+
+        if progress != last_progress:
+            track.transcode_progress = progress
+            job.operation_stage = "Transcoding"
+            job.operation_progress = progress
+            db.session.commit()
+            last_progress = progress
 
     # Get the total duration of the source file using ffprobe for progress calculation (in microseconds)
     total_duration = 0
@@ -512,6 +526,8 @@ def run_transcode_cmd(src_file : str, out_file : str, job : Job, ff_pre_args : s
                         percentage = (out_time_us / total_duration) * 100
                         # Clamp percentage between 0 and 100
                         percentage = max(0, min(100, percentage))
+
+                        update_progress(percentage)
                         logging.info(f"ARM: Transcoding progress: {percentage:.2f}%")
                     except ValueError:
                         pass
@@ -526,6 +542,8 @@ def run_transcode_cmd(src_file : str, out_file : str, job : Job, ff_pre_args : s
                     out_time_us = (hours * 3600 + minutes * 60 + seconds) * 1000000 + milliseconds * 10000
                     percentage = (out_time_us / total_duration) * 100
                     percentage = max(0, min(100, percentage))
+
+                    update_progress(percentage)
                     logging.info(f"ARM: {line.strip()} - {percentage:.2f}%")
             else:
                 logging.debug(line.strip())
