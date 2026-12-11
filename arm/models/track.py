@@ -1,6 +1,8 @@
 import enum
 import logging
 
+from dataclasses import asdict, dataclass, field, asdict
+
 from arm.ui import db
 
 class TrackState(str, enum.Enum):
@@ -13,7 +15,13 @@ class TrackState(str, enum.Enum):
     TRACK_TRANSCODING   = "transcoding"
     TRACK_TRANSCODED    = "transcoded"
     TRACK_MOVING        = "moving"
-    
+
+@dataclass(slots=True)
+class TrackTranscodeMeta:
+    eta     : str = field( default="" )
+    cur_fps : float = field( default=0.0 )
+    avg_fps : float = field( default=0.0 )
+
 class Track(db.Model):
     """Holds all the individual track details for each job."""
     track_id        = db.Column(db.Integer, primary_key=True)
@@ -37,6 +45,7 @@ class Track(db.Model):
     move_progress   = db.Column(db.Integer, default=0)
     makemkv_progress = db.Column(db.Integer, default=0)
     transcode_progress = db.Column(db.Integer, default=0)
+    transcode_meta  = db.Column(db.JSON, nullable=True)
 
     def __init__(self, job_id, track_number, length, aspect_ratio,
                  fps, main_feature, source, basename, filename,
@@ -59,6 +68,7 @@ class Track(db.Model):
         self.move_progress  = 0
         self.makemkv_progress = 0
         self.transcode_progress = 0
+        self.transcode_meta = None
 
     def __repr__(self):
         return f'<Track {self.track_number}>'
@@ -70,6 +80,20 @@ class Track(db.Model):
     def set_transcode_progress( self, progress : int ):
         self.transcode_progress = progress
         db.session.commit()
+
+    def set_transcode_meta( self, eta : str, cur_fps : float, avg_fps : float ) -> None:
+        self.transcode_meta = asdict(TrackTranscodeMeta(
+            eta     = eta,
+            cur_fps = cur_fps,
+            avg_fps = avg_fps
+        ))
+        db.session.commit()
+
+    def get_transcode_meta( self ) -> TrackTranscodeMeta:
+        if self.transcode_meta is not None:
+            return TrackTranscodeMeta(**self.transcode_meta)
+
+        return TrackTranscodeMeta()
 
     def set_makemkv_progress( self, progress : int ):
         self.makemkv_progress = progress
