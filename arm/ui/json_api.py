@@ -13,12 +13,13 @@ import datetime
 import psutil
 from flask import request, jsonify
 from time import time, strftime, gmtime
+from typing import Optional
 
 import arm.config.config as cfg
 from arm.models.config import Config
 from arm.models.job import Job, JobState
 from arm.models.notifications import Notifications
-from arm.models.track import Track
+from arm.models.track import Track, TrackState, TrackTranscodeMeta
 from arm.ui import app, db
 from arm.ui.forms import ChangeParamsForm
 from arm.ui.utils import arm_db_cfg, job_id_validator, database_updater, endpoint_meta
@@ -54,7 +55,9 @@ def serialize_job_results(jobs : list[Job]):
 				'ripped'            : track.ripped,
 				'process'           : track.process,
                 'move_progress'     : track.move_progress,
-                'makemkv_progress'  : track.makemkv_progress
+                'makemkv_progress'  : track.makemkv_progress,
+                'transcode_progress': track.transcode_progress,
+                'transcode_meta'    : track.transcode_meta
 			}
 			for track in tracks
 		]
@@ -131,16 +134,27 @@ def get_jobs_infinite( limit, before ):
         meta            = endpoint_meta()
     )
 
-def process_operation_status(job : Job, job_results):
+def process_operation_status(job : Job, job_results : dict, track : Optional[Track] = None):
     """Get MakeMKV progress and stage from the database."""
     job_results['progress']         = job.operation_progress or 0
     job_results['progress_round']   = job.operation_progress or 0
     job_results['stage']            = job.operation_stage or "Unknown"
     job_results['eta']              = "Unknown"
+    job_results['cur_fps']          = 0.0
+    job_results['avg_fps']          = 0.0
+
+
+    if track is not None and job.status == JobState.TRANSCODE_ACTIVE:
+        transcoding_meta : TrackTranscodeMeta = track.get_transcode_meta()
+
+        job_results['eta']      = transcoding_meta.eta
+        job_results['cur_fps']  = transcoding_meta.cur_fps
+        job_results['avg_fps']  = transcoding_meta.avg_fps
+
 
     return job_results
 
-def process_logfile(logfile, job, job_results):
+def process_logfile(logfile : str, job : Job, job_results : dict):
     """
         Decide if we need to process HandBrake or MakeMKV
         :param logfile: the logfile for parsing
@@ -159,7 +173,12 @@ def process_logfile(logfile, job, job_results):
         
         elif job.status == JobState.TRANSCODE_ACTIVE:
             app.logger.debug("using handbrake")
-            return process_handbrake_logfile(logfile, job, job_results)
+            track : Optional[Track] = next((t for t in job.tracks if t.status == TrackState.TRACK_TRANSCODING), None)
+
+            if track is None:
+                app.logger.debug(f"No actvive transcoding track found for job #{job.job_id}")
+
+            return process_operation_status(job, job_results, track)
         
     elif job.disctype == "music" and job.status == JobState.AUDIO_RIPPING:
         app.logger.debug("using audio disc")
@@ -175,92 +194,6 @@ def percentage(part, whole):
     """percent calculator"""
     percent = 100 * float(part) / float(whole)
     return percent
-
-
-def find_last_regex_match(pattern, iterable):
-    """
-    Find the last matching regex pattern in a given iterable
-    """
-    regex = re.compile(pattern)
-    if isinstance(iterable, (list, tuple, str)):
-        reversed_iterable = reversed(iterable)
-    else:
-        reversed_iterable = reversed(list(iterable))
-    for item in reversed_iterable:
-        retval = regex.search(item)
-        if retval:
-            return retval
-    return None
-
-
-def process_handbrake_logfile(logfile, job, job_results):
-    """
-    process a logfile looking for HandBrake or FFMPEG progress
-    :param logfile: the logfile for parsing
-    :param job: the Job class
-    :param job_results: the {} of
-    :return: should be dict for the json api
-    """
-    job_status = None
-    job_status_index = None
-    ffmpeg_job_status = None
-    lines = read_log_line(logfile)
-    for line in lines:
-        # This correctly get the very last ETA and % for HandBrake
-        hb_search = re.search(r"Encoding: task (\d of \d), (\d{1,3}\.\d{2}) %.*?"
-                              r"\((\d+\.\d+) fps, avg (\d+\.\d+) fps, ETA ([\dhms]*?)\)(?!\\rEncod)", str(line))
-        if hb_search:
-            job_status = hb_search
-
-        hb_index_search = re.search(r"Processing track #(\d{1,2}) of (\d{1,2})"
-                                    r"(?!.*Processing track #)", str(line))
-        if hb_index_search:
-            job_status_index = hb_index_search
-
-        # Check for FFMPEG status
-        ffmpeg_search = re.search(r"ARM: .* - (\d{1,3}\.\d{2})%", str(line))
-        if ffmpeg_search:
-            ffmpeg_job_status = ffmpeg_search
-
-    # Check ARM can read the Handbrake library and get a status
-    if job_status is not None:
-        app.logger.debug(job_status.group())
-        job.stage = job_status.group(1)
-        job.progress = job_status.group(2)
-        job.cur_fps = job_status.group(3)
-        job.avg_fps = job_status.group(4)
-        job.eta = job_status.group(5)
-        job.progress_round = int(float(job.progress))
-    elif ffmpeg_job_status is not None:
-        job.stage = "Transcoding"
-        job.progress = ffmpeg_job_status.group(1)
-        job.eta = "Unknown"
-        job.progress_round = int(float(job.progress))
-    else:
-        app.logger.debug(f"Job [{job.job_id}] handbrake/ffmpeg status not defined - setting progress to 0%")
-        job.stage = "Unknown"
-        job.progress = job.progress_round = 0
-        job.eta = "Unknown"
-
-    job_results['stage'] = job.stage
-    job_results['progress'] = job.progress
-    job_results['eta'] = job.eta
-    job_results['cur_fps'] = getattr(job, 'cur_fps', 0)
-    job_results['avg_fps'] = getattr(job, 'avg_fps', 0)
-    job_results['progress_round'] = int(float(job_results['progress']))
-
-    if job_status_index:
-        try:
-            current_index = int(job_status_index.group(1))
-            job.stage = job_results['stage'] = f"{job.stage} - {current_index}/{job.no_of_titles}"
-        except Exception as error:
-            app.logger.debug(f"Problem finding the current track {error}")
-            job.stage = f"{job.stage} - %0%/%0%"
-    else:
-        app.logger.debug("Cant find index")
-
-    return job_results
-
 
 def process_audio_logfile(logfile, job, job_results):
     """

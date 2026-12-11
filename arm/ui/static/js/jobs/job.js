@@ -78,6 +78,9 @@ export function getJobTrackTotalProgress(job) {
         case JobState.VIDEO_RIPPING:
             num_tracks_active = tracks.filter(track => track?.ripped || track?.status === TrackState.TRACK_RIPPING).length;
             break;
+        case JobState.TRANSCODE_ACTIVE:
+            num_tracks_active = tracks.filter(track => parseInt(track?.transcode_progress) >= 1 ).length;
+            break;  
         case JobState.POSTPROCESSING_MOVING:
             num_tracks_active = tracks.filter(track => parseInt(track?.move_progress) >= 1).length;
             break;
