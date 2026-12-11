@@ -1600,4 +1600,4 @@ def monitor_makemkv_progress(app, job_id: int, rawpath : str, stop_event : threa
                     confirm_track_saved(prev_track, rawpath)
 
             finally:
-                db.session.remove()#
+                db.session.remove()

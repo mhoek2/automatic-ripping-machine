@@ -15,7 +15,7 @@ from typing import Optional
 from arm.ripper import utils
 from arm.ui import app, db, json_api  # noqa E402
 from arm.models.job import Job, JobState
-from arm.models.track import Track, TrackState
+from arm.models.track import Track, TrackState, TrackTranscodeMeta
 
 PROCESS_COMPLETE = "Handbrake processing complete"
 
@@ -504,12 +504,12 @@ def handbrake_char_encoding(cmd):
 
 def monitor_transcode_progress(app, job_id : int, track_id : int, logfile : str, stop_event : threading.Event):
     last_progress : int = -1
-    job = None
+    job : Optional[Job] = None
 
     with app.app_context():
         try:
             job = db.session.get(Job, job_id)
-            track = db.session.get(Track, track_id)
+            track : Track = db.session.get(Track, track_id)
 
             if job is None or track is None:
                 logging.error(f"Transcode monitor: Job #{job_id} or track #{track_id} not found")
@@ -519,15 +519,19 @@ def monitor_transcode_progress(app, job_id : int, track_id : int, logfile : str,
                 nonlocal last_progress
 
                 for line in lines:
-                    match = re.search(r"Encoding: task \d of \d, (\d{1,3}\.\d{2}) %", str(line))
-
-                    if not match:
-                        match = re.search(r"ARM: .* - (\d{1,3}\.\d{2})%", str(line))
+                    match = re.search(r"Encoding: task (\d of \d), (\d{1,3}\.\d{2}) %.*?"
+                                        r"\((\d+\.\d+) fps, avg (\d+\.\d+) fps, ETA ([\dhms]*?)\)(?!\\rEncod)", str(line))
 
                     if not match:
                         continue
 
-                    progress = int(float(match.group(1)))
+                    progress = int(float(match.group(2)))
+
+                    track.set_transcode_meta(
+                        eta     = match.group(5),
+                        cur_fps = float(match.group(3)),
+                        avg_fps = float(match.group(4))
+                    )
 
                     if progress == last_progress:
                         continue

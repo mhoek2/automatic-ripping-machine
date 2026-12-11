@@ -485,6 +485,12 @@ def run_transcode_cmd(src_file : str, out_file : str, job : Job, track : Track, 
         nonlocal last_progress
         progress = int(percentage)
 
+        track.set_transcode_meta(
+            eta     = "Unknown",
+            cur_fps = 0.0,
+            avg_fps = 0.0
+        )
+
         if progress != last_progress:
             track.transcode_progress = progress
             job.operation_stage = "Transcoding"
