@@ -21,6 +21,10 @@ export function getManualMetaWaitTimeRemaining(job) {
     return getWaitTimeRemaining(job, parseInt(job.config.MANUAL_WAIT_TIME ?? SECONDS_PER_MINUTE) * MILLISECONDS_PER_SECOND);
 }
 
+export function getDiscInfoRetryWaitTimeRemaining(job) {
+    return getWaitTimeRemaining(job, 5 * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND);
+}
+
 export function getActiveJob(job_id) {
     return job_refresh.activeJobs.find(
         job => String(job.job_id) === String(job_id)
@@ -48,24 +52,23 @@ export function posterCheck(job) {
 export function jobHasProgress(job) {
     const job_status = job.status.toLowerCase();
 
-    let status = false;
-    // HandBrake has the disc/files and should be outputting stage and eta
-    if (job_status === JobState.TRANSCODE_ACTIVE) {
-        status = true;
-    }
-    // MakeMKV has the disc and should be outputting stage and eta
-    if (job_status === JobState.VIDEO_RIPPING) {
-        status = true;
-    }
-    // abcde is ripping the audio disc and is outputting stage and eta
-    if (job.disctype === 'music' && job.stage) {
-        status = true;
-    }
-    if (job_status === JobState.POSTPROCESSING_MOVING) {
-        status = true;
-    }
+    if (job_status === JobState.TRANSCODE_ACTIVE) 
+        return true;
 
-    return status;
+    if (job_status === JobState.VIDEO_RIPPING) 
+        return true;
+
+    if (job.disctype === 'music' && job.stage) 
+        return true;
+
+    if (job_status === JobState.POSTPROCESSING_MOVING) 
+        return true;
+
+    // disc info failed, retry in 5 minutes
+    if (job_status === JobState.VIDEO_INFO && getJobRetry(job)?.state === 'pending') 
+        return true;
+
+    return false;
 }
 
 export function getJobTrackTotalProgress(job) {
@@ -92,10 +95,20 @@ export function getJobTrackTotalProgress(job) {
     }
 }
 
-export function getStatusClass(job) {
-    let status = `status-${job.status.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`
+export function getJobRetry(job) {
+    try {
+        const errors = typeof job.errors === 'string' ? JSON.parse(job.errors) : job.errors;
+        return errors?.retry || null;
+    } catch {
+        return null;
+    }
+}
 
-    if (!safe_bool(job.manual_trackselect_enabled) && job.status.toLowerCase() === JobState.MANUAL_WAIT_STARTED)
+export function getStatusClass(job) {
+    const job_status = job?.status.toLowerCase();
+    let status = `status-${job_status.replace(/[^a-z0-9_-]/g, '')}`
+
+    if (!safe_bool(job.manual_trackselect_enabled) && job_status === JobState.MANUAL_WAIT_STARTED)
         status = ' status-manual-meta-wait';
 
     // track selection wait
@@ -103,19 +116,23 @@ export function getStatusClass(job) {
         status += ' status-manual-trackselect-wait';
 
     // post track selection wait. ARM to pickup/continue the job (max 1 minute)
-    if (safe_bool(job.manual_start) && job.status.toLowerCase() === JobState.VIDEO_WAITING)
+    if (safe_bool(job.manual_start) && job_status === JobState.VIDEO_WAITING)
         status += ' status-manual-trackselect-done';
+
+    // disc info failed, retry in 5 minutes
+    if (job_status === JobState.VIDEO_INFO && getJobRetry(job)?.state === 'pending')
+        status += ' status-retry-track-info';
 
     return status;
 }
 
 export function renderJobStatusBadge(job) {
     const statusClass = getStatusClass(job);
-
+    const job_status = job.status.toLowerCase();
     let manual_info = '';
 
     // metadata wait
-    if (!safe_bool(job.manual_trackselect_enabled) && job.status.toLowerCase() === JobState.MANUAL_WAIT_STARTED)
+    if (!safe_bool(job.manual_trackselect_enabled) && job_status === JobState.MANUAL_WAIT_STARTED)
         manual_info = getManualMetaWaitTimeRemaining(job).relative;
 
     // track selection wait
@@ -124,8 +141,12 @@ export function renderJobStatusBadge(job) {
     }
 
     // post track selection wait. ARM to pickup/continue the job (max 1 minute)
-    if (safe_bool(job.manual_start) && job.status.toLowerCase() === JobState.VIDEO_WAITING)
+    if (safe_bool(job.manual_start) && job_status === JobState.VIDEO_WAITING)
         manual_info = 'Starting soon';
+
+    // disc info failed, retry in 5 minutes
+    if (job_status === JobState.VIDEO_INFO && getJobRetry(job)?.state === 'pending')
+        manual_info = getDiscInfoRetryWaitTimeRemaining(job).relative;
 
     return `
         <span class="job-status ${statusClass}" 
@@ -287,8 +308,10 @@ export function renderJobPipeline(job) {
         : JOB_PIPELINE_STAGES.findIndex(stage => stage.status === status);
 
     const steps = JOB_PIPELINE_STAGES.map((stage, index) => {
-        const step_disabled
-            = skipTranscode && ['waiting_transcode', 'transcoding'].includes(stage.status);
+        const step_disabled = skipTranscode && [
+            JobState.TRANSCODE_WAITING, 
+            JobState.TRANSCODE_ACTIVE
+        ].includes(stage.status.toLowerCase());
 
         let state = 'pipeline-pending';
         let icon = stage.icon;
@@ -327,28 +350,35 @@ export function renderJobPipeline(job) {
 export function renderProgress(job) {
     if (!jobHasProgress(job)) return '';
 
+    const job_status = job?.status.toLowerCase();
+    const disc_info_retry = job_status === JobState.VIDEO_INFO && getJobRetry(job)?.state === 'pending'
+
     const tracks_progress = getJobTrackTotalProgress(job);
 
     return `
-        <div class="job-progress" data-job-status="${job.status}">
+        <div class="job-progress" data-job-status="${job_status}">
             <div class="job-progress-header">
                 <span id="job_stage">${job.stage}</span>
-                <span id="job_percent">${job.progress}%</span>
-            </div>
-            <div class="progress-track">
-                <div id="job_progress_bar" class="progress-value" style="width:${job.progress_round}%"></div>
-            </div>
-            <div class="job-progress-meta">
-                <span id="_eta">
-                    ${ tracks_progress.num_tracks_active >= 0 ? `
-                        (${tracks_progress.num_tracks_active}/${tracks_progress.num_tracks})
-                    ` : ''} <!--ETA ${job.eta || 'Unknown'}-->
-                </span>
-                ${job.status === 'transcoding' ? `
-                    <span id="job_cur_fps">${job.cur_fps || 0} FPS</span>
-                    <span id="job_avg_fps">AVG ${job.avg_fps || 0} FPS</span>
+                ${!disc_info_retry ? `
+                    <span id="job_percent">${job.progress}%</span>
                 ` : ''}
             </div>
+            ${!disc_info_retry ? `
+                <div class="progress-track">
+                    <div id="job_progress_bar" class="progress-value" style="width:${job.progress_round}%"></div>
+                </div>
+                <div class="job-progress-meta">
+                    <span id="_eta">
+                        ${ tracks_progress.num_tracks_active >= 0 ? `
+                            (${tracks_progress.num_tracks_active}/${tracks_progress.num_tracks})
+                        ` : ''} <!--ETA ${job.eta || 'Unknown'}-->
+                    </span>
+                    ${job_status === JobState.TRANSCODE_ACTIVE ? `
+                        <span id="job_cur_fps">${job.cur_fps || 0} FPS</span>
+                        <span id="job_avg_fps">AVG ${job.avg_fps || 0} FPS</span>
+                    ` : ''}
+                </div>
+            ` : ''}
         </div>`;
 }
 

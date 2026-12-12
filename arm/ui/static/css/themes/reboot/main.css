@@ -32,6 +32,8 @@
     --color-action-required-bg: #fff4e6;
     --color-action-starting: #0c8599;
     --color-action-starting-bg: #e3fafc;
+    --color-action-retry: #c47a24;
+    --color-action-retry-bg: #fff8eb;
 
     /* Status backgrounds */
     --color-success-bg: rgb(64 192 87 / 10%);

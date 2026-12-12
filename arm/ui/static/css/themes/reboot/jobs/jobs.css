@@ -82,6 +82,7 @@
     transition: transform 100ms ease-in-out;
 }
 
+.job-status.status-retry-track-info::after,
 .job-status.status-manual-meta-wait::after,
 .job-status.status-manual-trackselect-wait::after,
 .job-status.status-manual-trackselect-done::after {
@@ -130,6 +131,12 @@
 .status-abandoned {
     color: var(--color-warning);
     background: var(--color-warning-bg);
+}
+
+.status-retry-track-info {
+    color: var(--color-action-retry);
+    background: var(--color-action-retry-bg);
+    animation: statu-manual-edit-pulse 1.8s ease-in-out infinite;
 }
 
 .status-manual-trackselect-wait {

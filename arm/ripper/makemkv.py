@@ -17,6 +17,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import json
 
 from time import sleep, time
 from datetime import datetime
@@ -559,7 +560,7 @@ def parse_line(line):
     return msg_type, message
 
 
-def makemkv_info(job : Job, select=None, index=9999, options=None):
+def makemkv_info(job : Job, select=None, index=9999, options=None, update_status=False):
     """
     Use MakeMKV info to search the system for optical drives
 
@@ -609,17 +610,17 @@ def makemkv_info(job : Job, select=None, index=9999, options=None):
     info_options = ["info", "--cache=1"] + options + [f"disc:{index:d}", f"--minlength={job.config.MINLENGTH}"]
     wait_time = job.config.MANUAL_WAIT_TIME
     max_processes = cfg.arm_config["MAX_CONCURRENT_MAKEMKVINFO"]
-    job.status = JobState.VIDEO_WAITING
-    db.session.commit()
+    if update_status:
+        job.status = JobState.VIDEO_WAITING
+        db.session.commit()
     utils.sleep_check_process("makemkvcon", max_processes, sleep=(10, wait_time, 10))
-    job.status = JobState.VIDEO_INFO
-    db.session.commit()
+    if update_status:
+        job.status = JobState.VIDEO_INFO
+        db.session.commit()
     try:
         yield from run(info_options, select)
     finally:
         logging.info("MakeMKV info exits.")
-        job.status = JobState.VIDEO_WAITING
-        db.session.commit()
         if max_processes:
             logging.info(f"Penalty {wait_time}s")
             # makemkvcon info tends to crash makemkvcon backup|mkv
@@ -627,8 +628,6 @@ def makemkv_info(job : Job, select=None, index=9999, options=None):
             sleep(wait_time)
         # sleep here until all processes finish (hopefully)
         utils.sleep_check_process("makemkvcon", max_processes, sleep=wait_time)
-        job.status = JobState.VIDEO_RIPPING
-        db.session.commit()
 
 
 def get_drives(job : Job):
@@ -650,6 +649,12 @@ def makemkv_backup(job : Job, rawpath : str):
         job: arm.models.job.Job
         rawpath:
     """
+
+    # TODO: monitoring, with no tracks.
+    # only set job.operation_*
+    job.status = JobState.VIDEO_RIPPING
+    db.session.commit()
+
     # backup method
     cmd = [
         "backup",
@@ -675,6 +680,10 @@ def makemkv_mkv(job : Job, rawpath : str):
     
     # Get track info form mkv rip
     get_track_info(job.drive.mdisc, job)
+
+    # On concurrent info fetches, MakeMKV occasionally reports 0 tracks, 
+    # retry at least once.
+    retry_track_info(job, max_retries=1)
     
     #
     # dispatch makemkv commands for drive mode
@@ -836,6 +845,14 @@ def mark_track_skipped(job : Job, rawpath : str, track_number : int):
     db.session.commit()
     
 def process_all_tracks(job : Job, rawpath : str):
+    if job.tracks.count() == 0:
+        logging.warning("No tracks found for job #%s.", job.job_id)
+        raise utils.RipperException("MakeMKV found no titles to rip.")
+
+    job.status = JobState.VIDEO_RIPPING
+    job.stop_time = None
+    db.session.commit()
+
     # Mark all tracks as processing before MakeMKV runs.
     for track in job.tracks:
         track.process = True
@@ -878,6 +895,11 @@ def process_single_track(job : Job, track : Track, rawpath : str):
         track: arm.models.track.Track
         rawpath: Output directory for the ripped track
     """
+
+    job.status = JobState.VIDEO_RIPPING
+    job.stop_time = None
+    db.session.commit()
+
     #track.status = TrackState.TRACK_RIPPING
     track.set_makemkv_progress(0)
     db.session.commit()
@@ -956,10 +978,6 @@ def process_manual_tracks(job : Job, rawpath : str):
     # Process Tracks
     # Notify user: tracks are ready and wait for 30 minutes
     if manual_trackselect_wait(job): 
-        # Response from user provided, process requested tracks
-        job.status = JobState.VIDEO_RIPPING
-        job.stop_time = None
-        db.session.commit()
         process_single_tracks(job, rawpath, 'manual')
     else:
         # Notify user: no action was taken
@@ -1137,7 +1155,7 @@ class TrackInfoProcessor:
         )
         options = []  # add relevant options here if needed
 
-        for message in makemkv_info(self.job, select=output_types, index=self.index, options=options):
+        for message in makemkv_info(self.job, select=output_types, index=self.index, options=options, update_status=True):
             self._process_message(message)
 
         # Add the last track if exists
@@ -1226,6 +1244,44 @@ def get_track_info(index : int, job : Job):
     processor = TrackInfoProcessor(job, index)
     processor.process_messages()
 
+def retry_track_info(job: Job, max_retries=1, retry_delay=300):
+    """Retry MakeMKV disc info when no tracks were found."""
+
+    def _clear_operation_meta(job: Job, stage="", progress=0):
+        job.operation_stage     = stage
+        job.operation_progress  = progress
+        job.errors              = None
+        job.stop_time           = None
+        db.session.commit()
+        
+    for retry_count in range(1, max_retries + 1):
+        if job.tracks.count() > 0:
+            break
+
+        job.status = JobState.VIDEO_INFO
+        job.stop_time = datetime.now()
+        job.operation_stage     = f"Retrying disc info ({retry_count}/{max_retries})"
+        job.operation_progress  = 0
+        job.errors = json.dumps({
+            "message": "MakeMKV found no titles during disc info scan",
+            "retry": {
+                "retry_count": retry_count,
+                "max_retries": max_retries,
+                "state": "pending"
+            }
+        })
+        db.session.commit()
+
+        logging.warning(f"No tracks found for job #{job.job_id}. Retrying disc info in {retry_delay} seconds ({retry_count}/{max_retries}).")
+        sleep(retry_delay)
+
+        # clear operation and errors before trying again
+        _clear_operation_meta(job)
+
+        get_track_info(job.drive.mdisc, job)
+
+    if job.tracks.count() == 0:
+        raise utils.RipperException("MakeMKV found no titles after exhausting disc info retries")
 
 def convert_to_seconds(hms_value):
     """

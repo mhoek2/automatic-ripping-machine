@@ -69,7 +69,6 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
     logging.debug(f"Using MakeMKV: [{use_make_mkv}]")
     if use_make_mkv:
         logging.info("************* Ripping disc with MakeMKV *************")
-        _job_update_status(job, JobState.VIDEO_RIPPING)
 
         try:
             makemkv_out_path = makemkv.makemkv(job)

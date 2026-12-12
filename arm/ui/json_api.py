@@ -167,12 +167,13 @@ def process_logfile(logfile : str, job : Job, job_results : dict):
     # rework this..
 
     if job.disctype in {"dvd", "bluray"}:
-        if job.status == JobState.VIDEO_RIPPING:
-            app.logger.debug("using mkv - " + logfile)
+        if job.status == JobState.VIDEO_INFO:
+            return process_operation_status(job, job_results)
+        
+        elif job.status == JobState.VIDEO_RIPPING:
             return process_operation_status(job, job_results)
         
         elif job.status == JobState.TRANSCODE_ACTIVE:
-            app.logger.debug("using handbrake")
             track : Optional[Track] = next((t for t in job.tracks if t.status == TrackState.TRACK_TRANSCODING), None)
 
             if track is None:
