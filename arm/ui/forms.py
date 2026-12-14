@@ -23,6 +23,7 @@ class ChangeParamsForm(FlaskForm):
                                                    ('music', 'Music'), ('data', 'Data')])
     # "music", "dvd", "bluray" and "data"
     MAINFEATURE = BooleanField('Main Feature: ')
+    SKIP_TRANSCODE = BooleanField('Skip Transcoding: ')
     MINLENGTH = IntegerField('Minimum Length: ')
     MAXLENGTH = IntegerField('Maximum Length: ')
     submit = SubmitField('Submit')

@@ -263,3 +263,14 @@ input::placeholder {
     opacity: 1;
     visibility: visible;
 }
+
+/* input notes */
+.input-note-warning {
+    color: var(--color-warning);
+    background: var(--color-warning-bg);
+    padding: 0.2em 0.5em;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: normal;
+    width: fit-content;
+}

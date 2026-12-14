@@ -309,14 +309,42 @@ def changeparams():
     For updating Config params or changing/correcting job.disctype manually
     """
     config_id = request.args.get('config_id')
-    job = Job.query.get(config_id)
+    job : Job = Job.query.get(config_id)
     config = job.config
     form = ChangeParamsForm(obj=config)
 
+    form_meta = {
+        'allow_rip_method' : job.status in [
+              JobState.IDLE,
+              JobState.VIDEO_WAITING, # doesnt account for manual mode yet!
+        ],
+        'allow_disc_type' : job.status in [
+              JobState.IDLE,
+              JobState.VIDEO_WAITING, # doesnt account for manual mode yet!
+        ],
+        'allow_main_feature' : job.status in [
+              JobState.IDLE,
+              JobState.VIDEO_WAITING,
+              JobState.MANUAL_WAIT_STARTED, 
+        ],
+        'allow_length' : job.status in [
+              JobState.IDLE,
+              JobState.VIDEO_WAITING, # doesnt account for manual mode yet!
+        ],
+        'allow_skip_transcode' : job.status in [
+              JobState.IDLE,
+              JobState.MANUAL_WAIT_STARTED,
+              JobState.VIDEO_WAITING,
+              JobState.VIDEO_INFO,
+              JobState.VIDEO_RIPPING
+        ]
+    }
+
     return render_template('changeparams.html', 
-        title            = 'Change Parameters', 
-        form             = form, 
-        config           = config
+        title       = 'Change Parameters', 
+        form        = form, 
+        config      = config,
+        form_meta   = form_meta
     )
 
 @route_jobs.route('/list_titles')
