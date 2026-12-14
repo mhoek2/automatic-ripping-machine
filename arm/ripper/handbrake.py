@@ -17,8 +17,28 @@ from arm.ui import app, db, json_api  # noqa E402
 from arm.models.job import Job, JobState
 from arm.models.track import Track, TrackState, TrackTranscodeMeta
 
-PROCESS_COMPLETE = "Handbrake processing complete"
+ENCODER_NAME        = "Handbrake"
+PROCESS_COMPLETE    = f"{ENCODER_NAME} processing complete"
 
+def transcoding_success(job : Job, track : Track) -> None:
+    # Update the status of the track as transcoded
+    track.status = TrackState.TRACK_TRANSCODED
+    track.ripped = True
+    track.set_transcode_progress(100)
+    db.session.commit()
+
+    logging.info(PROCESS_COMPLETE)
+    logging.debug(f"\n\r{job.pretty_table()}")
+
+def transcoding_failed( job: Job, track : Track, error : subprocess.CalledProcessError ) -> None:
+    err = f"{ENCODER_NAME} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
+    logging.error(err)
+
+    track.status = TrackState.TRACK_FAILURE
+    track.set_transcode_progress(-1)
+    track.error = err
+    db.session.commit()
+    raise utils.RipperException(err) from error
 
 def run_handbrake_command(cmd : str, job : Job, track : Track, logfile : str) -> str:
     """Execute HandBrake and monitor transcoding progress."""
@@ -132,6 +152,7 @@ def handbrake_main_feature(src_path : str, out_path : str, logfile : str, job : 
     # Ensuring the filenames are all in sync
     track.filename  = track.orig_filename = out_file_name
     track.status    = TrackState.TRACK_TRANSCODING
+    track.set_transcode_progress(0)
     db.session.commit()
 
     logging.info(f"Transcoding title {track.track_number} to {shlex.quote(out_file_path)}")
@@ -148,26 +169,12 @@ def handbrake_main_feature(src_path : str, out_path : str, logfile : str, job : 
 
         # Transcode the main feature
         run_handbrake_command(cmd, job, track, logfile)
-        logging.info("Handbrake call successful")
-
-        # Update the status of the track as transcoded
-        track.status = TrackState.TRACK_TRANSCODED
-        track.ripped = True
-        track.set_transcode_progress(100)
-        db.session.commit()
-
-        logging.info(PROCESS_COMPLETE)
-        logging.debug(f"\n\r{job.pretty_table()}")
 
     except subprocess.CalledProcessError as error:
-        encoder = "Handbrake"
-        err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
-        logging.error(err)
+        transcoding_failed(job, track, error)
 
-        track.status = TrackState.TRACK_FAILURE
-        track.error = err
-        db.session.commit()
-        raise utils.RipperException(err) from error
+    else:
+        transcoding_success(job, track)
 
 def handbrake_all(src_path : str, out_path : str, logfile : str, job : Job) -> None:
     """
@@ -225,6 +232,7 @@ def handbrake_all(src_path : str, out_path : str, logfile : str, job : Job) -> N
 
         track.filename  = track.orig_filename = out_file_name
         track.status    = TrackState.TRACK_TRANSCODING
+        track.set_transcode_progress(0)
         db.session.commit()
 
         logging.info(f"Transcoding title {track.track_number} to {shlex.quote(out_file_path)}")
@@ -237,26 +245,12 @@ def handbrake_all(src_path : str, out_path : str, logfile : str, job : Job) -> N
                                      f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
 
             run_handbrake_command(cmd, job, track, logfile)
-            logging.info("HandBrake call successful")
             
-            # Update the status of the track as transcoded
-            track.status = TrackState.TRACK_TRANSCODED
-            track.ripped = True
-            track.set_transcode_progress(100)
-            db.session.commit()
-
-            logging.info(PROCESS_COMPLETE)
-            logging.debug(f"\n\r{job.pretty_table()}")
-
         except subprocess.CalledProcessError as error:
-            encoder = "HandBrake"
-            err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
-            logging.error(err)
+            transcoding_failed(job, track, error)
 
-            track.status = TrackState.TRACK_FAILURE
-            track.error = err
-            db.session.commit()
-            raise utils.RipperException(err) from error
+        else:
+            transcoding_success(job, track)
 
 def correct_hb_settings(job : Job):
     """
@@ -333,6 +327,7 @@ def handbrake_mkv(src_path : str, out_path : str, logfile : str, job : Job) -> N
         track.orig_filename = track.filename
         track.filename      = out_file_name
         track.status        = TrackState.TRACK_TRANSCODING
+        track.set_transcode_progress(0)
         db.session.commit()
         logging.debug(f"filename: {track.orig_filename} -> {track.filename}")
 
@@ -346,27 +341,12 @@ def handbrake_mkv(src_path : str, out_path : str, logfile : str, job : Job) -> N
                                      f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
 
             run_handbrake_command(cmd, job, track, logfile)
-            logging.info("HandBrake call successful")
  
-            # Update the status of the track as transcoded
-            track.status = TrackState.TRACK_TRANSCODED
-            track.ripped = True
-            track.set_transcode_progress(100)
-            db.session.commit()
-
-            logging.info(PROCESS_COMPLETE)
-            logging.debug(f"\n\r{job.pretty_table()}")
-        
         except subprocess.CalledProcessError as error:
-            encoder = "HandBrake"
-            err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
-            logging.error(err)
+            transcoding_failed(job, track, error)
 
-            track.status = TrackState.TRACK_FAILURE
-            track.error = err
-            db.session.commit()
-            raise utils.RipperException(err) from error
-
+        else:
+            transcoding_success(job, track)
 
 def get_track_info(src_path : str, job : Job):
     """

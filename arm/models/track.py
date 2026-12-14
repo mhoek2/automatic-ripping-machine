@@ -42,9 +42,9 @@ class Track(db.Model):
     process         = db.Column(db.Boolean)
     chapters        = db.Column(db.Integer, default=0)
     filesize        = db.Column(db.BigInteger, default=0)
-    move_progress   = db.Column(db.Integer, default=0)
-    makemkv_progress = db.Column(db.Integer, default=0)
-    transcode_progress = db.Column(db.Integer, default=0)
+    move_progress   = db.Column(db.Integer, default=-1)
+    makemkv_progress = db.Column(db.Integer, default=-1)
+    transcode_progress = db.Column(db.Integer, default=-1)
     transcode_meta  = db.Column(db.JSON, nullable=True)
 
     def __init__(self, job_id, track_number, length, aspect_ratio,
@@ -65,9 +65,9 @@ class Track(db.Model):
         self.process        = False
         self.chapters       = chapters
         self.filesize       = filesize
-        self.move_progress  = 0
-        self.makemkv_progress = 0
-        self.transcode_progress = 0
+        self.move_progress  = -1
+        self.makemkv_progress = -1
+        self.transcode_progress = -1
         self.transcode_meta = None
 
     def __repr__(self):
@@ -78,6 +78,7 @@ class Track(db.Model):
         return self.__class__.__name__ + ": " + self.track_number
 
     def set_transcode_progress( self, progress : int ):
+        """progress -1: inactive, >= 0: active"""
         self.transcode_progress = progress
         db.session.commit()
 
@@ -96,10 +97,12 @@ class Track(db.Model):
         return TrackTranscodeMeta()
 
     def set_makemkv_progress( self, progress : int ):
+        """progress -1: inactive, >= 0: active"""
         self.makemkv_progress = progress
         db.session.commit()
 
     def set_move_progress( self, progress : int ):
+        """progress -1: inactive, >= 0: active"""
         self.move_progress = progress
         db.session.commit()
 

@@ -14,9 +14,30 @@ from arm.ui import app, db  # noqa E402
 from arm.models.job import Job, JobState
 from arm.models.track import Track, TrackState
 
-PROCESS_COMPLETE = "FFMPEG processing complete"
+ENCODER_NAME        = "FFmpeg"
+PROCESS_COMPLETE    = f"{ENCODER_NAME} processing complete"
 
+def transcoding_success(job : Job, track : Track) -> None:
+    # Update the status of the track as transcoded
+    track.status = TrackState.TRACK_TRANSCODED
+    track.ripped = True
+    track.set_transcode_progress(100)
+    db.session.commit()
 
+    logging.info(PROCESS_COMPLETE)
+    logging.debug(f"\n\r{job.pretty_table()}")
+
+def transcoding_failed( job: Job, track : Track, error : subprocess.CalledProcessError ) -> None:
+    err = f"{ENCODER_NAME} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
+
+    track.status = TrackState.TRACK_FAILURE
+    track.set_transcode_progress(-1)
+    track.error = err
+    db.session.commit()
+
+    logging.error(err)
+    raise utils.RipperException(err) from error
+    
 def ffmpeg_sleep_check(job : Job):
     """
     Wait until there is a spot to transcode (FFmpeg variant).
@@ -245,6 +266,7 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
     # Ensuring the filenames are all in sync
     track.filename  = track.orig_filename = out_file_name
     track.status    = TrackState.TRACK_TRANSCODING
+    track.set_transcode_progress(0)
     db.session.commit()
 
     logging.info(f"Transcoding title {track.track_number} to {shlex.quote(out_file_path)}")
@@ -256,26 +278,12 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
 
         # Transcode the main feature
         run_transcode_cmd(src_path, out_file_path, job, track)
-        logging.info("FFmpeg call successful")
         
-        # Update the status of the track as transcoded
-        track.status = TrackState.TRACK_TRANSCODED
-        track.ripped = True
-        track.set_transcode_progress(100)
-        db.session.commit()
-
-        logging.info(PROCESS_COMPLETE)
-        logging.debug(f"\n\r{job.pretty_table()}")
-
     except subprocess.CalledProcessError as error:
-        encoder = "FFmpeg"
-        err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
-        logging.error(err)
+        transcoding_failed(job, track, error)
 
-        track.status = TrackState.TRACK_FAILURE
-        track.error = err
-        db.session.commit()
-        raise utils.RipperException(err) from error
+    else:
+        transcoding_success(job, track)
 
 def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
     """
@@ -329,6 +337,7 @@ def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
 
         track.filename  = track.orig_filename = out_file_name
         track.status    = TrackState.TRACK_TRANSCODING
+        track.set_transcode_progress(0)
         db.session.commit()
 
         logging.info(f"Transcoding title {track.track_number} to {shlex.quote(out_file_path)}")
@@ -339,26 +348,12 @@ def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
                                      f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
 
             run_transcode_cmd(src_path, out_file_path, job, track)
-            logging.info("FFmpeg call successful")
-
-            # Update the status of the track as transcoded
-            track.status = TrackState.TRACK_TRANSCODED
-            track.ripped = True
-            track.set_transcode_progress(100)
-            db.session.commit()
-
-            logging.info(PROCESS_COMPLETE)
-            logging.debug(f"\n\r{job.pretty_table()}")
 
         except subprocess.CalledProcessError as error:
-            encoder = "FFmpeg"
-            err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
-            logging.error(err)
+            transcoding_failed(job, track, error)
 
-            track.status = TrackState.TRACK_FAILURE
-            track.error = err
-            db.session.commit()
-            raise utils.RipperException(err) from error
+        else:
+            transcoding_success(job, track)
 
 def get_track_info(src_path : str, job : Job):
     """
@@ -440,6 +435,7 @@ def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
         track.orig_filename = track.filename
         track.filename      = out_file_name
         track.status        = TrackState.TRACK_TRANSCODING
+        track.set_transcode_progress(0)
         db.session.commit()
         logging.debug(f"filename: {track.orig_filename} -> {track.filename}")
 
@@ -452,25 +448,12 @@ def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
                 
             # Actually transcoding the file to the output location & updating the db with the status
             run_transcode_cmd(src_file_path, out_file_path, job, track)
-            logging.info("FFmpeg call successful")
             
-            # Update the status of the track as transcoded
-            track.status = TrackState.TRACK_TRANSCODED
-            track.ripped = True
-            track.set_transcode_progress(100)
-            db.session.commit()
-
-            logging.info(PROCESS_COMPLETE)
-            logging.debug(f"\n\r{job.pretty_table()}")
-
         except subprocess.CalledProcessError as error:
-            encoder = "FFmpeg"
-            err = f"{encoder} encoding of title {track.track_number} failed with code: {error.returncode} ({error.output})"
+            transcoding_failed(job, track, error)
 
-            track.status = TrackState.TRACK_FAILURE
-            track.error = err
-            db.session.commit()
-            raise utils.RipperException(err) from error
+        else:
+            transcoding_success(job, track)
 
 def run_transcode_cmd(src_file : str, out_file : str, job : Job, track : Track, ff_pre_args : str ="", ff_post_args : str =""):
     """

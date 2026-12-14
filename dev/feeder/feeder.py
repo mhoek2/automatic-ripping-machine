@@ -139,7 +139,7 @@ class Feeder:
 
     def __process_tracks(self, duration : float ) -> None:
         logging.info("MakeMKV: Starting disc rip")
-        self.__append_makemkv_progress(0)
+        self.__append_makemkv_progress(-1)
         logging.info("MakeMKV: Ripping main feature")
 
         for track in self.tracks:
@@ -165,6 +165,7 @@ class Feeder:
                 continue
 
             track.status = TrackState.TRACK_RIPPING
+            track.set_makemkv_progress(0)
             db.session.commit()
 
             filename = os.path.join(self.rawpath, track.filename)

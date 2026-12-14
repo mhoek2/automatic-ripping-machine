@@ -843,7 +843,7 @@ def mark_track_skipped(job : Job, rawpath : str, track_number : int):
     
     logging.info(message)
     db.session.commit()
-    
+
 def process_all_tracks(job : Job, rawpath : str):
     if job.tracks.count() == 0:
         logging.warning("No tracks found for job #%s.", job.job_id)
@@ -856,8 +856,7 @@ def process_all_tracks(job : Job, rawpath : str):
     # Mark all tracks as processing before MakeMKV runs.
     for track in job.tracks:
         track.process = True
-        #track.status = TrackState.TRACK_RIPPING
-        track.set_makemkv_progress(0)
+
     db.session.commit()
 
     logging.info("Process all tracks from disc.")
@@ -898,10 +897,6 @@ def process_single_track(job : Job, track : Track, rawpath : str):
 
     job.status = JobState.VIDEO_RIPPING
     job.stop_time = None
-    db.session.commit()
-
-    #track.status = TrackState.TRACK_RIPPING
-    track.set_makemkv_progress(0)
     db.session.commit()
 
     filepath = os.path.join(rawpath, track.filename)
@@ -1608,6 +1603,7 @@ def monitor_makemkv_progress(app, job_id: int, rawpath : str, stop_event : threa
 
                                     if track.status != TrackState.TRACK_RIPPING:
                                         track.status = TrackState.TRACK_RIPPING
+                                        track.set_makemkv_progress(0)
 
                                 db.session.commit()
                                 continue

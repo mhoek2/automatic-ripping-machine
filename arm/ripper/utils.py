@@ -415,11 +415,6 @@ def __move_with_progress(job : Job, old_file : str, new_file : str, track : Trac
 
         os.remove(old_file)
 
-        logging.debug("progres 100%")
-
-        if track is not None:
-            track.set_move_progress(100)
-
         logging.info(f"Successfully moved '{file_name}' ({file_size} bytes)")
 
     except Exception:
@@ -437,16 +432,16 @@ def move_files_main(job : Job, old_file : str, new_file : str, base_path : str, 
     """
     file_moved = False 
     actual_old_file = None
-    
+
     try:
         if os.path.lexists(new_file):
             raise FileExistsError(f"Destination file already exists: {new_file}")
-    
+
         # Try to find the file, handling minor naming discrepancies
         actual_old_file = find_matching_file(old_file)
         if not actual_old_file:
             raise FileNotFoundError(f"Unable to find source file: {old_file}")
-        
+
         same_filesystem = __is_same_filesystem(actual_old_file, new_file)
         logging.info(f"same_filesystem: {same_filesystem}")
 
@@ -457,7 +452,8 @@ def move_files_main(job : Job, old_file : str, new_file : str, base_path : str, 
         # set track status
         if track is not None:
             track.status = TrackState.TRACK_MOVING
-            
+            track.set_move_progress(0)
+
         db.session.commit()
 
         # same filesystem (fast)
@@ -473,6 +469,8 @@ def move_files_main(job : Job, old_file : str, new_file : str, base_path : str, 
             # fallback to shutil.move to copy 
             except Exception as error:
                 logging.warning(f"Progress move failed, falling back to shutil.move(): {error}")
+
+                track.set_move_progress(0)
                 shutil.move(actual_old_file, new_file)
 
         # moved succesfully
@@ -483,7 +481,7 @@ def move_files_main(job : Job, old_file : str, new_file : str, base_path : str, 
 
         if track is not None:
             track.status = TrackState.TRACK_FAILURE
-            track.set_move_progress(0)
+            track.set_move_progress(-1)
     else:
         if track is not None:
             track.status = TrackState.TRACK_SUCCESS
