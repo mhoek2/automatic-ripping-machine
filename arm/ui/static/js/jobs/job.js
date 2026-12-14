@@ -77,9 +77,12 @@ export function getJobTrackTotalProgress(job) {
 
     let num_tracks_active = -1;
 
+    // we could use default=-1, and use >= 0 below.
+    // that way it would immediately detect when a rip is active.
+    // that change requires database migrations for consistency.
     switch (job_status) {
         case JobState.VIDEO_RIPPING:
-            num_tracks_active = tracks.filter(track => track?.ripped || track?.status === TrackState.TRACK_RIPPING).length;
+            num_tracks_active = tracks.filter(track => parseInt(track?.makemkv_progress) >= 1).length;
             break;
         case JobState.TRANSCODE_ACTIVE:
             num_tracks_active = tracks.filter(track => parseInt(track?.transcode_progress) >= 1 ).length;
