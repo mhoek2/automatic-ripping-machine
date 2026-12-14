@@ -386,14 +386,28 @@ def __move_with_progress(job : Job, old_file : str, new_file : str, track : Trac
                     if track is not None:
                         track.set_move_progress(_progress)
 
+                # Flushing
+                if job is not None:
+                    job.operation_stage = "Flushing"
+                    db.session.commit()
                 dst.flush()
                 os.fsync(dst.fileno())
+
+        # Verifying
+        if job is not None:
+            job.operation_stage = "Verifying"
+            db.session.commit()
 
         if copied != file_size:
             raise IOError(f"Copy incomplete: expected {file_size} bytes, copied {copied} bytes")
 
         if os.path.getsize(temp_file) != file_size:
             raise IOError(f"Copy verification failed: {temp_file}")
+
+        # Finalizing
+        if job is not None:
+            job.operation_stage = "Finalizing"
+            db.session.commit()
 
         shutil.copystat(old_file, temp_file)
         os.rename(temp_file, new_file)
