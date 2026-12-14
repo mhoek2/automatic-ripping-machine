@@ -19,16 +19,16 @@ from arm.models.job import Job, JobState  # noqa E402
 from arm.models.track import Track, TrackState  # noqa E402
 
 
-def _job_update_status(job, status) -> bool:
+def _job_update_status(job : Job, status : str) -> bool:
     return utils.database_updater({'status': status}, job)
     #job.status = status
     #db.session.commit()
 
-def _job_notificaton(job, message):
+def _job_notificaton(job : Job, message : str) -> None:
     utils.notify(job, constants.NOTIFY_TITLE, message)
 
 # here is main rip pipelnie..
-def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : bool):
+def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : bool) -> None:
     """
     Main ripping function for dvd and Blu-rays, movies or series
     \n
@@ -109,7 +109,8 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
         utils.database_updater({'path': final_directory}, job)
 
     # Validate 'to process' tracks before moving and finishing
-    validate_tracks(job)
+    if not validate_tracks(job):
+        raise utils.RipperException("Track validation failed")
 
     # Move to final folder
     _job_update_status(job, JobState.POSTPROCESSING_MOVING)
@@ -137,13 +138,13 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
 
     logging.info("************* ARM processing complete *************")
 
-def finish_job(job):
+def finish_job(job : Job) -> None:
     """Validate tracks and notify when ARM processing is complete."""
 
     # move to __main__ ?
     _job_notificaton(job, f"{job.title} {constants.PROCESS_COMPLETE}")
 
-def validate_tracks(job):
+def validate_tracks(job : Job) -> bool:
     """Validate that all non-skipped tracks were successfully ripped."""
 
     tracks = job.tracks.all()
@@ -156,9 +157,11 @@ def validate_tracks(job):
         failed_numbers = [track.track_number for track in failed_tracks]
         message = f"Tracks failed to rip: {', '.join(map(str, failed_numbers))}"
         logging.error(message)
-        raise utils.RipperException(message)
+        return False
 
-def start_transcode(job, logfile, raw_in_path, transcode_out_path, protection):
+    return True
+
+def start_transcode(job : Job, logfile : str, raw_in_path : str, transcode_out_path : str , protection : bool) -> None:
     """
     This checks if transcoding is enabled for the job and then passes it off to the correct
     transcoding function, first if handbrake or ffmpegshould be used, then how it should be ripped\n
@@ -234,8 +237,6 @@ def start_transcode(job, logfile, raw_in_path, transcode_out_path, protection):
 
         if job.config.NOTIFY_TRANSCODE:
             _job_notificaton(job, f"{job.title} {constants.TRANSCODE_OPTION_FAILED}")
-            
-        return None
 
 def move_files_post(transcode_out_path : str, job : Job) -> bool:
     """
@@ -279,30 +280,30 @@ def move_files_post(transcode_out_path : str, job : Job) -> bool:
 
     return all_moved
 
-def rip_with_mkv(current_job, protection=0):
+def rip_with_mkv(current_job : Job, protection : bool = False) -> bool:
     """
     Test to check if title was or should be ripped by MakeMKV\n
     :param current_job: current job
     :param protection: If the disc have 99 track protection
     :return: Bool
     """
-    mkv_ripped = False
     # Rip bluray
     if current_job.disctype == "bluray":
-        mkv_ripped = True
+        return True
     # Rip dvd with mode: mkv and mainfeature: false
     if current_job.disctype == "dvd" and (not current_job.config.MAINFEATURE and current_job.config.RIPMETHOD == "mkv"):
-        mkv_ripped = True
+        return True
     # Rip dvds with skip transcode
     if current_job.disctype == "dvd" and current_job.config.SKIP_TRANSCODE:
-        mkv_ripped = True
+        return True
     # If dvd has 99 protection force MakeMKV to be used
     if protection and current_job.disctype == "dvd":
-        mkv_ripped = True
+        return True
     # if backup_dvd, always use mkv
     if current_job.config.RIPMETHOD == "backup_dvd":
-        mkv_ripped = True
-    return mkv_ripped
+        return True
+
+    return False
 
 def __match_file_to_track( file : str, tracks : list[Track] ) -> Optional[Track]:
     track = next((t for t in tracks if t.filename == file or t.orig_filename == file), None)

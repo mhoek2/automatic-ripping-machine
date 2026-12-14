@@ -270,7 +270,8 @@ class Feeder:
             utils.database_updater({'path': self.final_directory}, self.job)
 
         # Validate 'to process' tracks before moving and finishing
-        arm_ripper.validate_tracks(self.job)
+        if not arm_ripper.validate_tracks(self.job):
+            raise utils.RipperException("Track validation failed")
 
         # Move to final folder
         all_moved = arm_ripper.move_files_post(self.transcode_out_path, self.job)
