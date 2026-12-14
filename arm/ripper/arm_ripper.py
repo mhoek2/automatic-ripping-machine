@@ -227,9 +227,6 @@ def start_transcode(job : Job, logfile : str, raw_in_path : str, transcode_out_p
     if finished:
         if job.config.NOTIFY_TRANSCODE:
             _job_notificaton(job, f"{job.title} {constants.TRANSCODE_COMPLETE}")
-            
-        # After transcoding update db status back to active
-        _job_update_status(job, JobState.IDLE) # why ??
 
     else:
         logging.info("Invalid transcoding option selected. Skipping transcode."
