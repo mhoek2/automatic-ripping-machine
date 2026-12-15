@@ -194,16 +194,20 @@ export function renderTracks(job, root) {
         addTag('', formatTrackLength(track.length, job.video_type), 'track-tag-duration');
         addTag('', track.fps ? `${track.fps} FPS` : null);
         addTag('', track.aspect_ratio);
-        if (track.main_feature) addTag('', 'Main feature', 'track-tag-feature');
+        if (track.main_feature) 
+            addTag('', 'Main feature', 'track-tag-feature');
 
         info.append(heading, tags);
 
-        // rip status
-        const rip_status = $('<span>')
-            .addClass(`track-tag track-tag-rip-status ${track.ripped ? 'is-ripped' : 'is-pending'}`)
-            .append($('<i>').addClass(`fa-solid ${track.ripped ? 'fa-check' : 'fa-circle-dot'}`).attr('aria-hidden', 'true'))
-            .append(document.createTextNode(track.ripped ? 'Ripped' : 'Not ripped'));
-        info.find('.track-tags').append(rip_status);
+        // track stage tags
+        if (parseInt(track?.makemkv_progress) == 100 )
+            addTag('', 'Ripped', 'track-tag-ripped');
+
+        if (parseInt(track?.transcode_progress) == 100 )
+            addTag('', 'Transcoded', 'track-tag-transcoded');
+
+        if (parseInt(track?.move_progress) == 100 )
+            addTag('', 'Moved', 'track-tag-moved');
 
         // track status
         const track_status = track.status || TrackState.TRACK_WAITING;

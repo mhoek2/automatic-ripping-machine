@@ -55,6 +55,11 @@
     --color-scrollbar-track: #f1f3f5;
     --color-scrollbar-thumb: #ced4da;
     --color-scrollbar-thumb-hover: #adb5bd;
+
+    /* Track tags */
+    --color-track-ripped: #0c8599;
+    --color-track-transcoded: #7048e8;
+    --color-track-moved: #2f9e44;
 }
 
 html[data-theme="dark"] {

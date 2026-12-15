@@ -68,6 +68,7 @@
     line-height: 1.4;
 }
 
+/* tags */
 #tracks .track-tags {
     display: flex;
     flex-wrap: wrap;
@@ -89,20 +90,33 @@
     line-height: 1.25;
     white-space: nowrap;
 }
+    #tracks .track-tag-duration {
+        background: var(--color-surface-raised);
+        color: var(--color-text);
+        font-variant-numeric: tabular-nums;
+    }
+    #tracks .track-tag-feature {
+        border-color: color-mix(in srgb, var(--color-accent) 35%, var(--track-border));
+        background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+        color: var(--color-accent);
+    }
+    #tracks .track-tag-ripped {
+        border-color: color-mix(in srgb, var(--color-track-ripped) 35%, var(--track-border));
+        background: color-mix(in srgb, var(--color-track-ripped) 10%, transparent);
+        color: var(--color-track-ripped);
+    }
+    #tracks .track-tag-transcoded {
+        border-color: color-mix(in srgb, var(--color-track-transcoded) 35%, var(--track-border));
+        background: color-mix(in srgb, var(--color-track-transcoded) 10%, transparent);
+        color: var(--color-track-transcoded);
+    }
+    #tracks .track-tag-moved {
+        border-color: color-mix(in srgb, var(--color-track-moved) 35%, var(--track-border));
+        background: color-mix(in srgb, var(--color-track-moved) 10%, transparent);
+        color: var(--color-track-moved);
+    }
 
-#tracks .track-tag-duration {
-    background: var(--color-surface-raised);
-    color: var(--color-text);
-    font-variant-numeric: tabular-nums;
-}
-
-#tracks .track-tag-feature {
-    border-color: color-mix(in srgb, var(--color-accent) 35%, var(--track-border));
-    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
-    color: var(--color-accent);
-}
-
-/* Track status */
+/* status label */
 #tracks .track-status {
     display: inline-flex;
     flex-shrink: 0;
@@ -141,19 +155,6 @@
 #tracks .track-status.track-tag-status-waiting,
 #tracks .track-status.track-tag-status-skipped {
     color: var(--color-text-muted);
-}
-
-/* rip status */
-#tracks .track-tag-rip-status {
-    border-color: color-mix(in srgb, var(--color-success) 30%, var(--track-border));
-    background: var(--color-success-bg);
-    color: var(--color-success);
-}
-
-#tracks .track-tag-rip-status.is-pending {
-    border-color: var(--track-border);
-    background: var(--color-surface-raised);
-    color: var(--track-muted);
 }
 
 #tracks .track-select {
