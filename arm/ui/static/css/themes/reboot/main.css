@@ -60,6 +60,11 @@
     --color-track-ripped: #0c8599;
     --color-track-transcoded: #7048e8;
     --color-track-moved: #2f9e44;
+
+    /* Job details modal */
+    --color-job-details-modal-backdrop-start: rgb(255 255 255 / 45%);
+    --color-job-details-modal-backdrop-mid: rgb(255 255 255 / 25%);
+    --color-job-details-modal-backdrop-end: rgb(255 255 255 / 85%);
 }
 
 html[data-theme="dark"] {
@@ -113,6 +118,11 @@ html[data-theme="dark"] {
     --color-scrollbar-track: #151515;
     --color-scrollbar-thumb: #444;
     --color-scrollbar-thumb-hover: #666;
+
+    /* Job details modal */
+    --color-job-details-modal-backdrop-start: rgb(20 20 20 / 42%);
+    --color-job-details-modal-backdrop-mid: rgb(20 20 20 / 20%);
+    --color-job-details-modal-backdrop-end: rgb(20 20 20 / 90%);
 }
 
 body {

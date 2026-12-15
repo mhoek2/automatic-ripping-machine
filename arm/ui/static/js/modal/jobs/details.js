@@ -103,6 +103,9 @@ ARM.modal.jobs.details = {
 			.attr('src', job.poster_url || '')
 			.attr('alt', job.title || 'Movie poster');
 
+        document.querySelector('.job-details-overview')
+            .style.setProperty('--job-backdrop', `url("${job.poster_url}")`);
+
 		modal.find('#job_details_plot').text(job.plot || '');
 
         modal.find('#job_details_actions').html(
