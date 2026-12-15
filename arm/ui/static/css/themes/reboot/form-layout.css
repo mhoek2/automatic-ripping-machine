@@ -58,7 +58,13 @@
 .form-layout-setting-control {
     min-width: 0;
 }
-
+    .form-layout-setting-control.hidden {
+        display: initial !important;
+    }
+    .form-layout-setting-control.hidden *:not([class^="input-"]) {
+        display: none;
+        pointer-events: none;
+    }
 
 .form-layout-setting-input:disabled {
     opacity: .6;

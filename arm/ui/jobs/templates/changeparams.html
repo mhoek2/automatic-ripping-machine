@@ -10,80 +10,78 @@
     <form id="changeParams" name="changeParams" action="" method="get" novalidate>
         {{ form.hidden_tag() }}
 
-        <div class="job-setting">
-            <label class="job-setting-label" for="{{ form.RIPMETHOD.id }}">{{ form.RIPMETHOD.label.text }}</label>
-            <div class="job-setting-control">
-                {% if form_meta.allow_rip_method %}
-                    {{ form.RIPMETHOD }}
-                {% else %}
+        <div class="form-layout-setting">
+            <label class="form-layout-setting-label" for="{{ form.RIPMETHOD.id }}">{{ form.RIPMETHOD.label.text }}</label>
+            <div class="form-layout-setting-control {{ 'hidden' if not form_meta.allow_rip_method }}">
+                {{ form.RIPMETHOD }}
+                {% if not form_meta.allow_rip_method %}
                     <div class="input-note-warning">No longer available</div>
                 {% endif %}
             </div>
         </div>
 
-        <div class="job-setting">
-            <label class="job-setting-label" for="{{ form.DISCTYPE.id }}">{{ form.DISCTYPE.label.text }}</label>
-            <div class="job-setting-control">
-                {% if form_meta.allow_disc_type %}
-                    {{ form.DISCTYPE }}
-                {% else %}
+        <div class="form-layout-setting">
+            <label class="form-layout-setting-label" for="{{ form.DISCTYPE.id }}">{{ form.DISCTYPE.label.text }}</label>
+            <div class="form-layout-setting-control {{ 'hidden' if not form_meta.allow_disc_type }}">
+                {{ form.DISCTYPE }}
+                {% if not form_meta.allow_disc_type %}
                     <div class="input-note-warning">No longer available</div>
                 {% endif %}
             </div>
         </div>
 
-        <div class="job-setting">
-            <label class="job-setting-label">{{ form.MAINFEATURE.label.text }}</label>
-            <label class="arm-checkbox">
-                {% if form_meta.allow_main_feature %}
+        <div class="form-layout-setting">
+            <label class="form-layout-setting-label">{{ form.MAINFEATURE.label.text }}</label>
+            <div class="form-layout-setting-control {{ 'hidden' if not form_meta.allow_main_feature }}">
+                <label class="arm-checkbox">
                     {{ form.MAINFEATURE(class="switch") }}
                     <span></span>
-                {% else %}
-                    <div class="input-note-warning">No longer available</div>
-                {% endif %}
-            </label>
-        </div>
-
-        <div class="job-setting">
-            <label class="job-setting-label" for="{{ form.MINLENGTH.id }}">{{ form.MINLENGTH.label.text }}</label>
-            <div class="job-setting-control">
-                {% if form_meta.allow_length %}
-                    {{ form.MINLENGTH }}
-                    <div class="job-setting-error" id="MINLENGTH_INVALID">errors</div>
-                {% else %}
+                </label>
+                {% if not form_meta.allow_main_feature %}
                     <div class="input-note-warning">No longer available</div>
                 {% endif %}
             </div>
         </div>
 
-        <div class="job-setting">
-            <label class="job-setting-label" for="{{ form.MAXLENGTH.id }}">{{ form.MAXLENGTH.label.text }}</label>
-            <div class="job-setting-control">
-                {% if form_meta.allow_length %}
-                    {{ form.MAXLENGTH }}
-                    <div class="job-setting-error" id="MINLENGTH_INVALID">errors</div>
-                {% else %}
+        <div class="form-layout-setting">
+            <label class="form-layout-setting-label" for="{{ form.MINLENGTH.id }}">{{ form.MINLENGTH.label.text }}</label>
+            <div class="form-layout-setting-control {{ 'hidden' if not form_meta.allow_length }}">
+                {{ form.MINLENGTH }}
+                <div class="form-layout-setting-error" id="MINLENGTH_INVALID">errors</div>
+                {% if not form_meta.allow_length %}
                     <div class="input-note-warning">No longer available</div>
                 {% endif %}
             </div>
         </div>
 
-        <div class="job-setting">
-            <label class="job-setting-label">{{ form.SKIP_TRANSCODE.label.text }}</label>
-            <label class="arm-checkbox">
-                {% if form_meta.allow_skip_transcode %}
+        <div class="form-layout-setting">
+            <label class="form-layout-setting-label" for="{{ form.MAXLENGTH.id }}">{{ form.MAXLENGTH.label.text }}</label>
+            <div class="form-layout-setting-control {{ 'hidden' if not form_meta.allow_length }}">
+                {{ form.MAXLENGTH }}
+                <div class="form-layout-setting-error" id="MINLENGTH_INVALID">errors</div>
+                {% if not form_meta.allow_length %}
+                    <div class="input-note-warning">No longer available</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="form-layout-setting">
+            <label class="form-layout-setting-label">{{ form.SKIP_TRANSCODE.label.text }}</label>
+            <div class="form-layout-setting-control {{ 'hidden' if not form_meta.allow_skip_transcode }}">
+                <label class="arm-checkbox">
                     {{ form.SKIP_TRANSCODE(class="switch") }}
                     <span></span>
-                {% else %}
+                </label>
+                {% if not form_meta.allow_skip_transcode %}
                     <div class="input-note-warning">No longer available</div>
                 {% endif %}
-            </label>
+            </div>
         </div>
 
         <input name="mode" value="change_job_params" hidden>
         <input name="config_id" value="{{ config.CONFIG_ID }}" hidden>
 
-        <div class="job-settings-footer">
+        <div class="form-layout-settings-footer">
             <button class="arm-button arm-button-primary" type="submit">Submit</button>
         </div>
     </form>
