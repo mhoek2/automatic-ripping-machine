@@ -1,9 +1,9 @@
-.ripper-settings {
+.form-layout-settings {
     columns: 3 420px;
     column-gap: 16px;
 }
 
-.ripper-settings-group {
+.form-layout-settings-group {
     display: inline-block;
     width: 100%;
     margin: 0 0 16px;
@@ -15,7 +15,7 @@
     break-inside: avoid;
 }
 
-.ripper-settings-group-header {
+.form-layout-settings-group-header {
     padding: 10px 14px;
     background: var(--color-surface-raised);
     border-bottom: 1px solid var(--color-border);
@@ -26,12 +26,12 @@
     letter-spacing: .05em;
 }
 
-.ripper-settings-group-body {
+.form-layout-settings-group-body {
     display: flex;
     flex-direction: column;
 }
 
-.ripper-setting {
+.form-layout-setting {
     display: grid;
     grid-template-columns: 150px minmax(0, 1fr) 30px;
     align-items: center;
@@ -41,20 +41,31 @@
     background: var(--color-surface);
 }
 
-.ripper-setting + .ripper-setting {
+.form-layout-setting + .form-layout-setting {
     border-top: 1px solid var(--color-border);
 }
 
-.ripper-setting:hover {
+.form-layout-setting:hover {
     background: var(--color-surface-hover);
 }
 
-.ripper-setting-input:disabled {
+.form-layout-setting-label {
+    color: var(--color-text-muted);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.form-layout-setting-control {
+    min-width: 0;
+}
+
+
+.form-layout-setting-input:disabled {
     opacity: .6;
     cursor: not-allowed;
 }
 
-.ripper-setting-info {
+.form-layout-setting-info {
     width: 28px;
     height: 28px;
     display: flex;
@@ -64,43 +75,61 @@
     text-decoration: none;
 }
 
-.ripper-setting-info:hover {
+.form-layout-setting-info:hover {
     color: var(--color-info);
 }
 
-.ripper-settings-footer {
+.form-layout-setting input.is-invalid,
+.form-layout-setting select.is-invalid {
+    border-color: var(--color-danger);
+    box-shadow: 0 0 0 2px var(--color-danger-bg);
+}
+
+.form-layout-setting input.is-invalid + .form-layout-setting-error,
+.form-layout-setting select.is-invalid + .form-layout-setting-error {
+    display: block;
+}
+
+.form-layout-setting-error {
+    display: none;
+    margin-top: 5px;
+    color: var(--color-danger);
+    font-size: 11px;
+}
+
+.form-layout-settings-footer {
     display: flex;
     justify-content: flex-end;
     margin-top: 16px;
 }
 
 /* Larger configuration groups */
-.ripper-settings-group:nth-child(5),
-.ripper-settings-group:nth-child(8),
-.ripper-settings-group:nth-child(9),
-.ripper-settings-group:nth-child(10),
-.ripper-settings-group:nth-child(11) {
+.form-layout-settings-group:nth-child(5),
+.form-layout-settings-group:nth-child(8),
+.form-layout-settings-group:nth-child(9),
+.form-layout-settings-group:nth-child(10),
+.form-layout-settings-group:nth-child(11) {
     grid-column: span 6;
 }
 
 @media (width <= 1200px) {
-    .ripper-settings-group,
-    .ripper-settings-group:nth-child(n) {
+    .form-layout-settings-group,
+    .form-layout-settings-group:nth-child(n) {
         grid-column: span 6;
     }
 }
 
 @media (width <= 768px) {
-    .ripper-settings {
+    .form-layout-settings {
         grid-template-columns: 1fr;
     }
 
-    .ripper-settings-group,
-    .ripper-settings-group:nth-child(n) {
+    .form-layout-settings-group,
+    .form-layout-settings-group:nth-child(n) {
         grid-column: span 1;
     }
 
-    .ripper-setting {
+    .form-layout-setting {
         grid-template-columns: 120px minmax(0, 1fr) 30px;
     }
 }

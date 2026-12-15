@@ -9,18 +9,18 @@
     <form id="appriseCfg" name="appriseCfg" method="post" action="">
         {{ form.hidden_tag() }}
 
-        <div class="ripper-settings">
+        <div class="form-layout-settings">
             {% for group_name, keys in apprise_groups.items() %}
-            <section class="ripper-settings-group">
-                <div class="ripper-settings-group-header">{{ group_name }}</div>
-                <div class="ripper-settings-group-body">
+            <section class="form-layout-settings-group">
+                <div class="form-layout-settings-group-header">{{ group_name }}</div>
+                <div class="form-layout-settings-group-body">
 
                     {% for k in keys %}
                     {% if k in apprise_cfg %}
 
-                    <div class="ripper-setting">
-                        <label class="ripper-setting-label" for="setting_{{ k }}">{{ k }}</label>
-                        <input class="ripper-setting-input" type="text" id="setting_{{ k }}" name="{{ k }}" placeholder="{{ apprise_cfg[k] }}" value="{{ apprise_cfg[k] }}" aria-label="{{ k }}" {% if apprise_read_only %}disabled title="apprise.yaml is read-only"{% endif %}>
+                    <div class="form-layout-setting">
+                        <label class="form-layout-setting-label" for="setting_{{ k }}">{{ k }}</label>
+                        <input class="form-layout-setting-input" type="text" id="setting_{{ k }}" name="{{ k }}" placeholder="{{ apprise_cfg[k] }}" value="{{ apprise_cfg[k] }}" aria-label="{{ k }}" {% if apprise_read_only %}disabled title="apprise.yaml is read-only"{% endif %}>
                     </div>
 
                     {% endif %}
@@ -31,7 +31,7 @@
             {% endfor %}
         </div>
 
-        <div class="ripper-settings-footer">
+        <div class="form-layout-settings-footer">
             <button id="apprise_cfg" class="arm-button arm-button-primary" form="appriseCfg" type="submit">Save Settings</button>
         </div>
     </form>

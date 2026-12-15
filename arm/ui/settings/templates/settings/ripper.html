@@ -3,17 +3,17 @@
     <form id="ripperSettings" name="ripperSettings" method="post" action="">
         {{ form.hidden_tag() }}
 
-        <div class="ripper-settings">
+        <div class="form-layout-settings">
             {% for group_name, keys in settings_groups.items() %}
-            <section class="ripper-settings-group">
-                <div class="ripper-settings-group-header">{{ group_name }}</div>
-                <div class="ripper-settings-group-body">
+            <section class="form-layout-settings-group">
+                <div class="form-layout-settings-group-header">{{ group_name }}</div>
+                <div class="form-layout-settings-group-body">
 
                     {% for k in keys %}
                     {% if k in settings %}
 
-                    <div class="ripper-setting">
-                        <label class="ripper-setting-label" for="setting_{{ k }}">{{ k }}</label>
+                    <div class="form-layout-setting">
+                        <label class="form-layout-setting-label" for="setting_{{ k }}">{{ k }}</label>
 
                         {% if settings[k] | string in ["True", "False"] %}
                         <label class="arm-checkbox">
@@ -29,7 +29,7 @@
                         </label>
                         {% else %}
                         <input
-                            class="ripper-setting-input"
+                            class="form-layout-setting-input"
                             type="text"
                             id="setting_{{ k }}"
                             name="{{ k }}"
@@ -40,7 +40,7 @@
                         >
                         {% endif %}
 
-                        <a class="ripper-setting-info popovers" href="" onClick="return false;"
+                        <a class="form-layout-setting-info popovers" href="" onClick="return false;"
                             data-content="{{ jsoncomments[k] | replace('#', '\n') | replace('\n\n\n', '\n\n') | replace('\n\n', '\n') | trim }}"
                             rel="popover" data-placement="top"
                             data-original-title="{{ k }}" title="More information">
@@ -55,7 +55,7 @@
             {% endfor %}
         </div>
 
-        <div class="ripper-settings-footer">
+        <div class="form-layout-settings-footer">
             <button id="settings" class="arm-button arm-button-primary" form="ripperSettings" type="submit">Save Settings</button>
         </div>
     </form>
