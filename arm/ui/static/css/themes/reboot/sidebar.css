@@ -4,6 +4,7 @@
     width: 5em;
     min-width: 5em;
     height: 100vh;
+    height: 100dvh;
     background: var(--color-surface);
     border-right: 1px solid var(--color-border);
     display: flex;
@@ -77,10 +78,10 @@
 
 /* User */
 .sidebar-user {
-	position: absolute;
-	bottom: 1.5em;
-	left: 0;
-	width: 5em;
+    position: static;
+    margin-top: auto;
+    padding-bottom: calc(1.5em + env(safe-area-inset-bottom, 0px));
+    width: 5em;
 }
 
     .sidebar-user > .nav-link {
