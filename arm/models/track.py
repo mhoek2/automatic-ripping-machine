@@ -1,5 +1,7 @@
+import os
 import enum
 import logging
+from typing import Optional
 
 from dataclasses import asdict, dataclass, field, asdict
 
@@ -84,7 +86,6 @@ class Track(db.Model):
     def set_transcode_progress( self, progress : int ):
         """progress -1: inactive, >= 0: active"""
         self.transcode_progress = progress
-        db.session.commit()
 
     def set_transcode_meta( self, eta : str, cur_fps : float, avg_fps : float ) -> None:
         self.transcode_meta = asdict(TrackTranscodeMeta(
@@ -92,7 +93,6 @@ class Track(db.Model):
             cur_fps = cur_fps,
             avg_fps = avg_fps
         ))
-        db.session.commit()
 
     def get_transcode_meta( self ) -> TrackTranscodeMeta:
         if self.transcode_meta is not None:
@@ -103,14 +103,29 @@ class Track(db.Model):
     def set_makemkv_progress( self, progress : int ):
         """progress -1: inactive, >= 0: active"""
         self.makemkv_progress = progress
-        db.session.commit()
 
     def set_move_progress( self, progress : int ):
         """progress -1: inactive, >= 0: active"""
         self.move_progress = progress
-        db.session.commit()
 
-        #logging.info(f"Updating move progress for track {self.track_id}: {progress}%")
-        #logging.info(f"Track attached: {db.session.object_session(self) is db.session()}")
-        #db.session.refresh(self)
-        #logging.info(f"Verified database progress: {self.move_progress}%")
+    def _get_filesize( self, filepath : str ) -> Optional[int]:
+        if os.path.isfile(filepath):
+            return os.path.getsize(filepath)
+
+        return None
+
+    def set_makemkv_filesize( self, rawpath : str ) -> None:
+        if not self.filename:
+            return None
+
+        out_file_path : str = os.path.join(rawpath, self.filename)
+        size = self._get_filesize(out_file_path)
+
+        if size is not None:
+            self.makemkv_filesize = size
+
+    def set_transcode_filesize( self, out_file_path : str ) -> None:
+        size = self._get_filesize(out_file_path)
+
+        if size is not None:
+            self.transcode_filesize = size

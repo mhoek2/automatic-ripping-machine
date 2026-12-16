@@ -17,11 +17,12 @@ from arm.models.track import Track, TrackState
 ENCODER_NAME        = "FFmpeg"
 PROCESS_COMPLETE    = f"{ENCODER_NAME} processing complete"
 
-def transcoding_success(job : Job, track : Track) -> None:
+def transcoding_success(job : Job, track : Track, out_file_path : str) -> None:
     # Update the status of the track as transcoded
     track.status = TrackState.TRACK_TRANSCODED
     track.ripped = True
     track.set_transcode_progress(100)
+    track.set_transcode_filesize(out_file_path)
     db.session.commit()
 
     logging.info(PROCESS_COMPLETE)
@@ -283,7 +284,7 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
         transcoding_failed(job, track, error)
 
     else:
-        transcoding_success(job, track)
+        transcoding_success(job, track, out_file_path)
 
 def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
     """
@@ -353,7 +354,7 @@ def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
             transcoding_failed(job, track, error)
 
         else:
-            transcoding_success(job, track)
+            transcoding_success(job, track, out_file_path)
 
 def get_track_info(src_path : str, job : Job):
     """
@@ -453,20 +454,20 @@ def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
             transcoding_failed(job, track, error)
 
         else:
-            transcoding_success(job, track)
+            transcoding_success(job, track, out_file_path)
 
-def run_transcode_cmd(src_file : str, out_file : str, job : Job, track : Track, ff_pre_args : str ="", ff_post_args : str =""):
+def run_transcode_cmd(src_file : str, out_file_path : str, job : Job, track : Track, ff_pre_args : str ="", ff_post_args : str =""):
     """
     Run the FFmpeg command and capture the progress for the progress bar in the ui
     """
     if not ff_pre_args or not ff_post_args:
         ff_pre_args, ff_post_args = correct_ffmpeg_settings(job)
 
-    last_progress = -1
+    _last_progress : int = -1
 
     def update_progress(percentage):
-        nonlocal last_progress
-        progress = int(percentage)
+        nonlocal _last_progress
+        _progress = int(percentage)
 
         track.set_transcode_meta(
             eta     = "Unknown",
@@ -474,12 +475,13 @@ def run_transcode_cmd(src_file : str, out_file : str, job : Job, track : Track, 
             avg_fps = 0.0
         )
 
-        if progress != last_progress:
-            track.transcode_progress = progress
+        if _progress != _last_progress:
             job.operation_stage = "Transcoding"
-            job.operation_progress = progress
-            db.session.commit()
-            last_progress = progress
+            track.set_transcode_progress(_progress)
+            track.set_transcode_filesize(out_file_path)
+            _last_progress = _progress
+
+        db.session.commit()
 
     # Get the total duration of the source file using ffprobe for progress calculation (in microseconds)
     total_duration = 0
@@ -496,7 +498,7 @@ def run_transcode_cmd(src_file : str, out_file : str, job : Job, track : Track, 
         # Build the ffmpeg command without progress reporting
     cmd = (f"{cfg.arm_config['FFMPEG_CLI']} {ff_pre_args} -i {shlex.quote(src_file)} "
            f"{'-progress pipe:1 ' if logging.getLogger().isEnabledFor(logging.DEBUG) else ''}"
-           f"{ff_post_args} {shlex.quote(out_file)}")
+           f"{ff_post_args} {shlex.quote(out_file_path)}")
 
     logging.debug(f"FFMPEG command: {cmd}")
 

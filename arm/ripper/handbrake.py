@@ -20,11 +20,12 @@ from arm.models.track import Track, TrackState, TrackTranscodeMeta
 ENCODER_NAME        = "Handbrake"
 PROCESS_COMPLETE    = f"{ENCODER_NAME} processing complete"
 
-def transcoding_success(job : Job, track : Track) -> None:
+def transcoding_success(job : Job, track : Track, out_file_path : str) -> None:
     # Update the status of the track as transcoded
     track.status = TrackState.TRACK_TRANSCODED
     track.ripped = True
     track.set_transcode_progress(100)
+    track.set_transcode_filesize(out_file_path)
     db.session.commit()
 
     logging.info(PROCESS_COMPLETE)
@@ -40,7 +41,7 @@ def transcoding_failed( job: Job, track : Track, error : subprocess.CalledProces
     db.session.commit()
     raise utils.RipperException(err) from error
 
-def run_handbrake_command(cmd : str, job : Job, track : Track, logfile : str) -> str:
+def run_handbrake_command(cmd : str, job : Job, track : Track, logfile : str, out_file_path : str) -> str:
     """Execute HandBrake and monitor transcoding progress."""
 
     logging.debug(f"Sending command: {cmd}")
@@ -49,7 +50,7 @@ def run_handbrake_command(cmd : str, job : Job, track : Track, logfile : str) ->
     app = current_app._get_current_object()
     monitor = threading.Thread(
         target = monitor_transcode_progress,
-        args = (app, int(job.job_id), int(track.track_id), logfile, stop_event),
+        args = (app, int(job.job_id), int(track.track_id), logfile, out_file_path, stop_event),
         daemon = True,
     )
     monitor.start()
@@ -168,13 +169,13 @@ def handbrake_main_feature(src_path : str, out_path : str, logfile : str, job : 
                                  f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
 
         # Transcode the main feature
-        run_handbrake_command(cmd, job, track, logfile)
+        run_handbrake_command(cmd, job, track, logfile, out_file_path)
 
     except subprocess.CalledProcessError as error:
         transcoding_failed(job, track, error)
 
     else:
-        transcoding_success(job, track)
+        transcoding_success(job, track, out_file_path)
 
 def handbrake_all(src_path : str, out_path : str, logfile : str, job : Job) -> None:
     """
@@ -244,13 +245,13 @@ def handbrake_all(src_path : str, out_path : str, logfile : str, job : Job) -> N
             subprocess.check_output((f"mkdir -p {shlex.quote(out_path)} "
                                      f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
 
-            run_handbrake_command(cmd, job, track, logfile)
+            run_handbrake_command(cmd, job, track, logfile, out_file_path)
             
         except subprocess.CalledProcessError as error:
             transcoding_failed(job, track, error)
 
         else:
-            transcoding_success(job, track)
+            transcoding_success(job, track, out_file_path)
 
 def correct_hb_settings(job : Job):
     """
@@ -340,13 +341,13 @@ def handbrake_mkv(src_path : str, out_path : str, logfile : str, job : Job) -> N
             subprocess.check_output((f"mkdir -p {shlex.quote(out_path)} "
                                      f"&& chmod -R 777 {shlex.quote(out_path)}"), shell=True)
 
-            run_handbrake_command(cmd, job, track, logfile)
+            run_handbrake_command(cmd, job, track, logfile, out_file_path)
  
         except subprocess.CalledProcessError as error:
             transcoding_failed(job, track, error)
 
         else:
-            transcoding_success(job, track)
+            transcoding_success(job, track, out_file_path)
 
 def get_track_info(src_path : str, job : Job):
     """
@@ -482,8 +483,8 @@ def handbrake_char_encoding(cmd):
             # If it doesn't work now we either have bad encoding or HB has ran into issues
     return hand_brake_output
 
-def monitor_transcode_progress(app, job_id : int, track_id : int, logfile : str, stop_event : threading.Event):
-    last_progress : int = -1
+def monitor_transcode_progress(app, job_id : int, track_id : int, logfile : str, out_file_path : str, stop_event : threading.Event):
+    _last_progress : int = -1
     job : Optional[Job] = None
 
     with app.app_context():
@@ -496,7 +497,7 @@ def monitor_transcode_progress(app, job_id : int, track_id : int, logfile : str,
                 return
 
             def process_lines(lines):
-                nonlocal last_progress
+                nonlocal _last_progress
 
                 for line in lines:
                     match = re.search(r"Encoding: task (\d of \d), (\d{1,3}\.\d{2}) %.*?"
@@ -505,7 +506,7 @@ def monitor_transcode_progress(app, job_id : int, track_id : int, logfile : str,
                     if not match:
                         continue
 
-                    progress = int(float(match.group(2)))
+                    _progress = int(float(match.group(2)))
 
                     track.set_transcode_meta(
                         eta     = match.group(5),
@@ -513,14 +514,12 @@ def monitor_transcode_progress(app, job_id : int, track_id : int, logfile : str,
                         avg_fps = float(match.group(4))
                     )
 
-                    if progress == last_progress:
-                        continue
-
-                    last_progress = progress
-
-                    job.operation_stage = "Transcoding"
-                    job.operation_progress = progress
-                    track.transcode_progress = progress
+                    if _progress != _last_progress:
+                        job.operation_stage = "Transcoding"
+                        job.operation_progress = _progress
+                        track.set_transcode_progress(_progress)
+                        track.set_transcode_filesize(out_file_path)
+                        _last_progress = _progress
 
                     db.session.commit()
 

@@ -185,6 +185,7 @@ class Feeder:
                     self.__append_makemkv_progress(progress * 10)
                     logging.info(f"MakeMKV: Ripping progress {progress}%")
                     track.set_makemkv_progress(progress)
+                    track.set_makemkv_filesize(self.rawpath)
                     self.job.operation_progress = progress
                     db.session.commit()
 
@@ -201,6 +202,7 @@ class Feeder:
             track.ripped = True
             track.status = TrackState.TRACK_RIPPED
             track.set_makemkv_progress(100)
+            track.set_makemkv_filesize(self.rawpath)
             self.job.operation_progress = 100
             db.session.commit()
 

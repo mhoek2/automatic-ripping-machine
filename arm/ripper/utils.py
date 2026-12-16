@@ -354,7 +354,7 @@ def __move_with_progress(job : Job, old_file : str, new_file : str, track : Trac
 
         with open(old_file, "rb") as src:
             copied = 0
-            last_progress = -1
+            _last_progress : int = -1
             file_size = os.fstat(src.fileno()).st_size
 
             # fallback to 1kb chunks on smaller files.
@@ -368,12 +368,12 @@ def __move_with_progress(job : Job, old_file : str, new_file : str, track : Trac
                     copied += len(chunk)
 
                     _progress = min(int(copied * 100 / file_size), 99) if file_size else 99
-                    update_progress = _progress != last_progress
+                    update_progress = _progress != _last_progress
 
                     if not update_progress:
                         continue
 
-                    last_progress = _progress
+                    _last_progress = _progress
 
                     # update job progress
                     if job is not None:
@@ -385,6 +385,7 @@ def __move_with_progress(job : Job, old_file : str, new_file : str, track : Trac
                     
                     if track is not None:
                         track.set_move_progress(_progress)
+                        db.session.commit()
 
                 # Flushing
                 if job is not None:
@@ -471,6 +472,7 @@ def move_files_main(job : Job, old_file : str, new_file : str, base_path : str, 
                 logging.warning(f"Progress move failed, falling back to shutil.move(): {error}")
 
                 track.set_move_progress(0)
+                db.session.commit()
                 shutil.move(actual_old_file, new_file)
 
         # moved succesfully
@@ -482,10 +484,12 @@ def move_files_main(job : Job, old_file : str, new_file : str, base_path : str, 
         if track is not None:
             track.status = TrackState.TRACK_FAILURE
             track.set_move_progress(-1)
+            db.session.commit()
     else:
         if track is not None:
             track.status = TrackState.TRACK_SUCCESS
             track.set_move_progress(100)
+            db.session.commit()
                 
     finally:
         # update job progress

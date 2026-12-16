@@ -795,6 +795,7 @@ def confirm_track_saved(track : Track, rawpath) -> bool:
     if track.ripped:
         track.status = TrackState.TRACK_RIPPED
         track.set_makemkv_progress(100)
+        track.set_makemkv_filesize(rawpath)
 
     # no track found
     else:
@@ -1419,7 +1420,6 @@ def run(options, select, track: Optional[Track] = None):
     ]
     cmd += list(options)
     buffer = []
-    last_progress = -1
 
     logging.debug(f"command: '{' '.join(cmd)}'")
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True) as proc:
@@ -1514,7 +1514,7 @@ def manual_trackselect_wait(job : Job) -> bool:
 
 def monitor_makemkv_progress(app, job_id: int, rawpath : str, stop_event : threading.Event, single_track_id : Optional[int] = None):
     job                     : Optional[Job] = None
-    last_progress           : int = -1
+    _last_progress           : int = -1
     current_track_number    : Optional[int] = None
     prev_track              : Optional[Track] = None
     pending                 : str = ""
@@ -1571,7 +1571,7 @@ def monitor_makemkv_progress(app, job_id: int, rawpath : str, stop_event : threa
                             if line.startswith("PRGT:"):
                                 logging.info(f"MakeMKV task: {line.strip()}")
                                 current_track_number = None
-                                last_progress = -1
+                                _last_progress = -1
                                 continue
 
                             # find current track-number and match to a track object
@@ -1586,7 +1586,7 @@ def monitor_makemkv_progress(app, job_id: int, rawpath : str, stop_event : threa
                                 job.operation_progress = 0
 
                                 current_track_number = None
-                                last_progress = -1
+                                _last_progress = -1
 
                                 if _operation in ("Saving to MKV file"):
                                     current_track_number = _track_number
@@ -1614,16 +1614,15 @@ def monitor_makemkv_progress(app, job_id: int, rawpath : str, stop_event : threa
                                 # explicitly cast to an int to force rounded percentages
                                 # and less database traffic, lose some precision
                                 _progress = int(percentage(match.group(1), match.group(3)))
-                                update_progress = _progress != last_progress
+                                update_progress = _progress != _last_progress
 
                                 if not update_progress:
                                     continue
 
-                                last_progress = _progress
+                                _last_progress = _progress
 
                                 # update job progress
                                 job.operation_progress = _progress
-                                db.session.commit()
 
                                 # update track progress
                                 if current_track_number is not None:
@@ -1633,6 +1632,10 @@ def monitor_makemkv_progress(app, job_id: int, rawpath : str, stop_event : threa
 
                                     if track is not None:
                                         track.set_makemkv_progress(_progress)
+                                        track.set_makemkv_filesize(rawpath)
+
+                                db.session.commit()
+                                continue
 
                 if stop_event.wait(0.25):
                     break
