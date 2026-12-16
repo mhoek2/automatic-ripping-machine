@@ -198,7 +198,7 @@ class Feeder:
                 continue
 
             logging.info("MakeMKV: rip completed")
-            track.filesize = os.path.getsize(filename)
+            #track.filesize = os.path.getsize(filename)
             track.ripped = True
             track.status = TrackState.TRACK_RIPPED
             track.set_makemkv_progress(100)

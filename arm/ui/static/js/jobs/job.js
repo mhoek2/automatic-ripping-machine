@@ -159,6 +159,45 @@ export function renderJobStatusBadge(job) {
     `;
 }
 
+function renderTrackStorageMeta(track) {
+    const sizes = track.filesize || {};
+    const meta = $('<div>').addClass('track-storage-meta');
+
+    const formatSize = bytes => {
+        if (!Number.isFinite(bytes) || bytes <= 0) return null;
+        const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+        const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+        return `${(bytes / Math.pow(1024, index)).toFixed(index >= 2 ? 1 : 0)} ${units[index]}`;
+    };
+
+    const addSize = (label, value) => {
+        const size = formatSize(value);
+        if (!size) return;
+
+        meta.append(
+            $('<span>').addClass('storage-item')
+                .append($('<span>').addClass('storage-label').text(`${label}:`))
+                .append($('<strong>').text(size))
+        );
+    };
+
+    meta.append($('<i>').addClass('fa-solid fa-hard-drive storage-icon'));
+
+    addSize('Expected', sizes.expected);
+    addSize('Ripped', sizes.makemkv);
+    addSize('Transcoded', sizes.transcoded);
+
+    if (parseInt(track.transcode_progress) === 100 && sizes.makemkv > 0 && sizes.transcoded > 0) {
+        const diff = Math.round((1 - sizes.transcoded / sizes.makemkv) * 100);
+        meta.append(
+            $('<span>').addClass(`storage-diff ${diff >= 0 ? 'storage-diff-down' : 'storage-diff-up'}`)
+                .text(`${diff >= 0 ? '↓' : '↑'} ${Math.abs(diff)}%`)
+        );
+    }
+
+    return meta.children().length > 1 ? meta : null;
+}
+
 export function renderTracks(job, root) {
     const modal = $(root);
     const tracks = job.tracks || [];
@@ -198,6 +237,10 @@ export function renderTracks(job, root) {
             addTag('', 'Main feature', 'track-tag-feature');
 
         info.append(heading, tags);
+
+        const storageMeta = renderTrackStorageMeta(track);
+        if (storageMeta) 
+            info.append(storageMeta);
 
         // track stage tags
         if (parseInt(track?.makemkv_progress) == 100 )

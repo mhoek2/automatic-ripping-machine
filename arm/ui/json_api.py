@@ -57,7 +57,12 @@ def serialize_job_results(jobs : list[Job]):
                 'move_progress'     : track.move_progress,
                 'makemkv_progress'  : track.makemkv_progress,
                 'transcode_progress': track.transcode_progress,
-                'transcode_meta'    : track.transcode_meta
+                'transcode_meta'    : track.transcode_meta,
+                'filesize': {
+                    'expected'      : track.filesize,
+                    'makemkv'       : track.makemkv_filesize,
+                    'transcoded'    : track.transcode_filesize
+                }
 			}
 			for track in tracks
 		]

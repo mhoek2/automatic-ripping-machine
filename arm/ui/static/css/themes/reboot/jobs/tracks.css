@@ -195,6 +195,62 @@
     gap: 0.5rem;
 }
 
+/* storage metadata */
+#tracks .track-storage-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0;
+    padding-top: 0.65rem;
+}
+
+#tracks .track-storage-meta .storage-icon {
+    margin-right: 1rem;
+    color: var(--color-text-muted);
+    font-size: 1.15rem;
+}
+
+#tracks .track-storage-meta .storage-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0 1em;
+    border-left: 1px solid var(--color-border);
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+#tracks .track-storage-meta .storage-label {
+    color: var(--color-text-muted);
+    font-weight: 500;
+}
+
+#tracks .track-storage-meta .storage-item strong {
+    color: var(--color-text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+#tracks .track-storage-meta .storage-diff {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0 1.25rem;
+    border-left: 1px solid var(--color-border);
+    font-size: 0.9rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+#tracks .track-storage-meta .storage-diff-down {
+    color: var(--color-success);
+}
+
+#tracks .track-storage-meta .storage-diff-up {
+    color: var(--color-danger);
+}
+
 @media (width <= 600px) {
     #tracks .track-row {
         align-items: flex-start;
