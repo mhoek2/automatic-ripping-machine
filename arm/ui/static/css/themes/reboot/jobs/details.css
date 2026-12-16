@@ -251,6 +251,7 @@
 #jobs_details_modal .progress-section .job-progress {
     max-width: 800px;
     margin: 0 auto;
+    padding: 0 2em;
 }
 
 #jobs_details_modal .job-details-table {
