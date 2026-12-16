@@ -42,10 +42,12 @@ class Track(db.Model):
     process         = db.Column(db.Boolean)
     chapters        = db.Column(db.Integer, default=0)
     filesize        = db.Column(db.BigInteger, default=0)
-    move_progress   = db.Column(db.Integer, default=-1)
-    makemkv_progress = db.Column(db.Integer, default=-1)
-    transcode_progress = db.Column(db.Integer, default=-1)
-    transcode_meta  = db.Column(db.JSON, nullable=True)
+    move_progress       = db.Column(db.Integer, default=-1)
+    makemkv_progress    = db.Column(db.Integer, default=-1)
+    transcode_progress  = db.Column(db.Integer, default=-1)
+    transcode_meta      = db.Column(db.JSON, nullable=True)
+    makemkv_filesize    = db.Column(db.BigInteger, default=0)
+    transcode_filesize  = db.Column(db.BigInteger, default=0)
 
     def __init__(self, job_id, track_number, length, aspect_ratio,
                  fps, main_feature, source, basename, filename,
@@ -65,10 +67,12 @@ class Track(db.Model):
         self.process        = False
         self.chapters       = chapters
         self.filesize       = filesize
-        self.move_progress  = -1
-        self.makemkv_progress = -1
+        self.move_progress      = -1
+        self.makemkv_progress   = -1
         self.transcode_progress = -1
-        self.transcode_meta = None
+        self.transcode_meta     = None
+        self.makemkv_filesize   = 0
+        self.transcode_filesize = 0
 
     def __repr__(self):
         return f'<Track {self.track_number}>'
