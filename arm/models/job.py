@@ -175,7 +175,9 @@ class Job(db.Model):
 
     operation_stage     = db.Column(db.String(256))
     operation_progress  = db.Column(db.Integer, default=0)
-
+    studio_start = db.Column(db.Boolean)
+    studio_meta = db.Column(db.JSON, nullable=True)
+    
     def __init__(self, devpath):
         """Return a disc object"""
         self.devpath = devpath
@@ -196,7 +198,9 @@ class Job(db.Model):
 
         self.operation_stage = ""
         self.operation_progress = 0
-
+        self.studio_start = False
+        self.studio_meta = None
+        
         if self.disctype == "dvd" and not self.label:
             logging.info("No disk label Available. Trying lsdvd")
             command = f"lsdvd {devpath} | grep 'Disc Title' | cut -d ' ' -f 3-"
