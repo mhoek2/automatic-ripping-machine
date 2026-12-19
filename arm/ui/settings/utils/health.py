@@ -122,6 +122,52 @@ def check_handbrake(config):
 
     return result
 
+def check_ffmpeg(config):
+    command = config.get("FFMPEG_CLI", "")
+
+    result = {
+        "command": command,
+        "available": False,
+        "version": None,
+        "error": None
+    }
+
+    if not command:
+        result["error"] = "Not configured"
+        return result
+
+    try:
+        resolved = shutil.which(shlex.split(command)[0])
+        if not resolved:
+            result["error"] = "Executable not found"
+            return result
+
+        result["command"] = resolved
+        process = subprocess.run(
+            [resolved, "-version"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False
+        )
+
+        output = (process.stdout + "\n" + process.stderr).strip()
+        match = re.search(r"ffmpeg version (\S+)", output)
+
+        result["available"] = match is not None and process.returncode == 0
+        result["version"] = match.group(1) if match else None
+
+        if not result["available"]:
+            result["error"] = f"No FFmpeg version detected (exit code {process.returncode})"
+
+    except subprocess.TimeoutExpired:
+        result["error"] = "Timed out"
+
+    except OSError as exc:
+        result["error"] = str(exc)
+
+    return result
+
 def check_makemkv(config):
     command = f"makemkvcon"
     
@@ -217,6 +263,7 @@ def fetch(isInited=False):
         "tools": {
             "handbrake":    check_handbrake(config),
             "makemkv":      check_makemkv(config),
+            "ffmpeg":       check_ffmpeg(config),
             'transcode':    check_hw_transcode_support()
         } if not isInited else -1,
         'server': {

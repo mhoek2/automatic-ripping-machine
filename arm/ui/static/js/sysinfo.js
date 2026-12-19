@@ -379,7 +379,8 @@ export const sysinfo = {
 
             const labels = {
                 handbrake   : 'HandBrake',
-                makemkv     : 'MakeMKV'
+                makemkv     : 'MakeMKV',
+                ffmpeg      : 'FFmpeg'
             };
 
             // Transcoding hardware support, currently has its own section
