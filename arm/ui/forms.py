@@ -26,6 +26,7 @@ class ChangeParamsForm(FlaskForm):
     SKIP_TRANSCODE = BooleanField('Skip Transcoding: ')
     MINLENGTH = IntegerField('Minimum Length: ')
     MAXLENGTH = IntegerField('Maximum Length: ')
+    STUDIO_MODE = BooleanField('Studio: ')
     submit = SubmitField('Submit')
 
 

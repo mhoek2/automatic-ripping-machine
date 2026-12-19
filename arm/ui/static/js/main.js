@@ -12,4 +12,5 @@ import './modal/confirm.js';
 import './modal/database/search.js';
 import './modal/jobs/pipeline.js';
 import './modal/jobs/details.js';
+import './modal/jobs/details_studio.js';
 import './feeder.js';

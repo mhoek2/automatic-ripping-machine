@@ -1,17 +1,19 @@
 import { ARM } from '../modal.js';
 import { JobState, safe_bool } from '../../common.js';
 import { getJobIds, getActiveJob, renderTracks, renderJobStatusBadge, renderJobPipeline, renderProgress, renderJobActions } from '../../jobs/job.js';
-import { formatTimestamp } from '../../time.js';
+import { formatTimestamp, formatTrackLength } from '../../time.js';
+
 
 ARM.modal.jobs = ARM.modal.jobs || {};
 
 ARM.modal.jobs.details = {
-	modal		: '#jobs_details_modal',
-	inited		: null,
-	job_id		: null,
-	log_viewer	: null,
-	request		: null,
-	data		: null,
+	modal			: '#jobs_details_modal',
+	inited			: null,
+	job_id			: null,
+	log_viewer		: null,
+	request			: null,
+	data			: null,
+	current_status 	: null,
 
 	open(options = {}) {
 		const _modal = ARM.modal.jobs.details;
@@ -89,11 +91,12 @@ ARM.modal.jobs.details = {
 	render(data) {
 		const _modal        = ARM.modal.jobs.details;
 		const job           = data.job;
-        const ids           = getJobIds(job);
+        const job_status	= job.status.toLowerCase();
+		const ids           = getJobIds(job);
 		const modal         = $(_modal.modal);
         const authenticated = __is_authenticated_simple();
-
-		console.log(job);
+		
+		_modal.current_status = job_status;
 
 		modal.find('#job_details_title').text(
 			`${job.title || 'Unknown title'}${job.year ? ` (${job.year})` : ''}`
@@ -117,6 +120,11 @@ ARM.modal.jobs.details = {
 		_modal.renderMeta(job);
 		_modal.renderJobProgressPipeline(job);
 
+		// studio
+		_modal.studio.init(job, _modal.modal);
+        _modal.studio.render(job, _modal.modal, _modal.studio);
+
+		// tracks
 		renderTracks(job, _modal.modal);
 
 		if (!authenticated)
@@ -293,17 +301,34 @@ ARM.modal.jobs.details = {
 
 		const job = getActiveJob(_modal.job_id);
 
-		if (!job) {
+		if (!job)
 			return;
-		}
 
-		console.log(job);
+		const job_status = job.status.toLowerCase();
 
 		_modal.renderStatusBadge(job);
 		_modal.renderMeta(job);
 		_modal.renderJobProgressPipeline(job);
 
-		renderTracks(job, _modal.modal);
+		const studioWaiting = job_status === JobState.STUDIO.toLowerCase();
+
+		// init and render studio only when status changed
+		if (job_status !== _modal.current_status) {
+			_modal.current_status = job_status;
+
+			if (studioWaiting) {
+				_modal.studio.job_id = null; // force re-init
+				_modal.studio.init(job, _modal.modal);
+				_modal.studio.render(job, _modal.modal, _modal.studio);
+				renderTracks(job, _modal.modal);
+			}
+		}
+
+		// skip updates in studio input mode
+		if (!studioWaiting || safe_bool(job.studio_start)) {
+			_modal.studio.render(job, _modal.modal, _modal.studio);
+			renderTracks(job, _modal.modal);
+		}
 	}
 };
 

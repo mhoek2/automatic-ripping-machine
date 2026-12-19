@@ -470,3 +470,34 @@ def feed_json():
         status      = 200,
         mimetype    = constants.JSON_TYPE
     )
+
+@route_jobs.route('/studio_ready', methods=['POST'])
+@login_required
+def studio_ready():
+    data = request.get_json(silent=True) or {}
+
+    job_id = data.get('job_id')
+    studio_meta = data.get('studio_meta')
+
+    if job_id is None or not isinstance(studio_meta, dict):
+        return jsonify(success=False, error='Invalid request'), 400
+
+    job : Job = db.session.get(Job, job_id)
+
+    if job is None:
+        return jsonify(success=False, error='Job not found'), 404
+
+    try:
+        job.studio_start        = True
+        job.studio_meta         = studio_meta
+        job.operation_stage     = ""
+        job.operation_progress  = 0
+        db.session.commit()
+
+        app.logger.debug(f"Setting [{job.job_id}] studio meta successfull")
+    except Exception:
+        db.session.rollback()
+        app.logger.exception('Failed to set job studio meta')
+        return jsonify(success=False, error='Failed to set job studio meta'), 500
+
+    return jsonify(success=True)

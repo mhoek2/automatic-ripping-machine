@@ -88,6 +88,9 @@ class JobState(str, enum.Enum):
     # Postprocessing states
     POSTPROCESSING_MOVING = "moving"
 
+    # Studio
+    STUDIO = "studio"
+
 class JobStateGroup:
     """Groups of job states for categorization and filtering."""
 
@@ -102,6 +105,10 @@ class JobStateGroup:
         JobState.MANUAL_WAIT_STARTED,
         JobState.VIDEO_WAITING,
         JobState.VIDEO_INFO,
+    }
+
+    STUDIO = {
+        JobState.STUDIO,
     }
 
     TRANSCODING = {

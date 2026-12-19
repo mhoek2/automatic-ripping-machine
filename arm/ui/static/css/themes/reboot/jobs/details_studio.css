@@ -1,0 +1,155 @@
+#jobs_details_modal .studio-wrapper {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75em;
+    border: 0;
+    min-height: 7em;
+}
+
+#jobs_details_modal #studio .studio-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.75em;
+}
+
+#jobs_details_modal #studio .studio-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.75em;
+}
+
+#jobs_details_modal .studio-toolbar-title {
+    font-weight: 600;
+}
+
+#jobs_details_modal #studio .studio-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+}
+
+#jobs_details_modal .studio-group {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65em;
+    padding: 0.75em;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+}
+
+#jobs_details_modal .studio-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 1.5em;
+}
+
+#jobs_details_modal .studio-group-title {
+    font-size: 0.9em;
+    font-weight: 600;
+    color: var(--color-text-muted);
+}
+
+#jobs_details_modal .studio-group-delete {
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+
+#jobs_details_modal .studio-group-tracks {
+    display: flex;
+    align-items: center;
+    gap: 0.65em;
+    min-width: 0;
+    min-height: 3em;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+
+#jobs_details_modal .studio-group-tracks:empty::after {
+    content: 'Drop tracks here';
+    color: var(--color-text-muted);
+    font-size: 0.85em;
+    opacity: 0.65;
+}
+
+.studio-track {
+    display: flex;
+    align-items: center;
+    gap: 0.65em;
+    flex: 0 0 auto;
+    padding: 0.4em 0.65em;
+    border: 1px solid var(--color-border);
+    border-radius: 8px;
+    background: var(--color-surface-raised);
+}
+
+.studio-track .studio-track-handle {
+    cursor: grab;
+    color: var(--color-text-muted);
+}
+
+.studio-track .studio-track-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2em;
+}
+
+.studio-track .studio-track-filename {
+    font-weight: 600;
+}
+
+.studio-track .studio-track-duration {
+    font-size: 0.85em;
+    color: var(--color-text-muted);
+}
+
+.studio-track .studio-track-remove,
+#jobs_details_modal .studio-group-delete {
+    border: 0;
+    background: transparent;
+    color: var(--color-text-muted);
+    cursor: pointer;
+}
+
+#jobs_details_modal .studio-track-remove:hover,
+#jobs_details_modal .studio-group-delete:hover {
+    color: var(--color-danger);
+}
+
+
+#jobs_details_modal #studio .studio-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+    margin-top: 1rem;
+}
+
+#jobs_details_modal #studio .studio-start {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+/* item ghost */
+#studio .studio-group-tracks > .sortable-ghost {
+    display: flex;
+    align-items: center;
+    height: 56px;
+    gap: 0.75em;
+    flex: 0 0 180px;
+    padding: 0.5em 0.75em;
+    border: 1px dashed var(--color-accent);
+    border-radius: 8px;
+    background: var(--color-surface-raised);
+    opacity: 0.5;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+#studio .studio-group-tracks > .sortable-ghost > * {
+    visibility: hidden;
+}

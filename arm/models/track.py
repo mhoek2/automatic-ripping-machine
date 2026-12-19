@@ -17,6 +17,7 @@ class TrackState(str, enum.Enum):
     TRACK_TRANSCODING   = "transcoding"
     TRACK_TRANSCODED    = "transcoded"
     TRACK_MOVING        = "moving"
+    TRACK_MERGED        = "merged"
 
 @dataclass(slots=True)
 class TrackTranscodeMeta:

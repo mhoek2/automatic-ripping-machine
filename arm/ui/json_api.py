@@ -85,6 +85,11 @@ def serialize_job_results(jobs : list[Job]):
             if key != "config":
                 result[str(key)] = str(value)
 
+        # TODO: the above casts to str().
+        # removing the cast is preferred, but might be breaking.
+        # explicitly do not cast studio_meta to str for now ..
+        result['studio_meta'] = job.studio_meta
+
         # parse progress
         job_log = os.path.join(cfg.arm_config['LOGPATH'], str(job.logfile))
         process_logfile(job_log, job, result)
@@ -185,7 +190,10 @@ def process_logfile(logfile : str, job : Job, job_results : dict):
                 app.logger.debug(f"No actvive transcoding track found for job #{job.job_id}")
 
             return process_operation_status(job, job_results, track)
-        
+
+        if job.status == JobState.STUDIO:
+            return process_operation_status(job, job_results)
+
     elif job.disctype == "music" and job.status == JobState.AUDIO_RIPPING:
         app.logger.debug("using audio disc")
         return process_audio_logfile(job.logfile, job, job_results)
@@ -484,6 +492,7 @@ def change_job_params(config_id):
         # must be 1 for True 0 for False
         cfg.arm_config["MAINFEATURE"] = config.MAINFEATURE = 1 if format(form.MAINFEATURE.data).lower() == "true" else 0
         cfg.arm_config["SKIP_TRANSCODE"] = config.SKIP_TRANSCODE = 1 if format(form.SKIP_TRANSCODE.data).lower() == "true" else 0
+        cfg.arm_config["STUDIO_MODE"] = config.STUDIO_MODE = 1 if format(form.STUDIO_MODE.data).lower() == "true" else 0
         args = {'disctype': job.disctype}
         message = f'Parameters changed. Rip Method={config.RIPMETHOD}, Main Feature={config.MAINFEATURE},' \
                   f'Minimum Length={config.MINLENGTH}, Maximum Length={config.MAXLENGTH}, Disctype={job.disctype}'

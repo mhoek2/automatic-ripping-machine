@@ -13,7 +13,7 @@ from typing import Optional
 if find_spec("arm") is None:
     sys.path.append(str(Path(__file__).parents[2]))
 
-from arm.ripper import utils, makemkv, handbrake, ffmpeg  # noqa E402
+from arm.ripper import utils, makemkv, handbrake, ffmpeg, studio  # noqa E402
 from arm.ui import app, db, constants  # noqa E402
 from arm.models.job import Job, JobState  # noqa E402
 from arm.models.track import Track, TrackState  # noqa E402
@@ -84,6 +84,8 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
         # point HB/FFMPEG to the path MakeMKV ripped to
         transcode_in_path = makemkv_out_path
 
+        # studio mode. Eg, allowing to merge tracks post rip
+        studio.start_studio_mode(job, logfile, transcode_in_path, transcode_out_path)
 
     # Begin transcoding section - only transcode if skip_transcode is false
     if job.config.SKIP_TRANSCODE:
@@ -161,7 +163,7 @@ def validate_tracks(job : Job) -> bool:
 
     return True
 
-def start_transcode(job : Job, logfile : str, raw_in_path : str, transcode_out_path : str , protection : bool) -> None:
+def start_transcode(job : Job, logfile : str, raw_in_path : str, transcode_out_path : str, protection : bool) -> None:
     """
     This checks if transcoding is enabled for the job and then passes it off to the correct
     transcoding function, first if handbrake or ffmpegshould be used, then how it should be ripped\n
@@ -245,7 +247,11 @@ def move_files_post(transcode_out_path : str, job : Job) -> bool:
     :return bool: True only when at least one ripped track exists and every required move succeeds
     """
     # filter by 'ripped=True', since MakeMKV and the Transcoding stages both set this ..
-    tracks: list[Track] = job.tracks.filter_by(ripped=True).all()  # .order_by(job.tracks.length.desc())
+    all_tracks: list[Track] = job.tracks.filter_by(ripped=True).all() # skip_transcode_movie() needs all, to match to a file
+
+    # prefiltered, used in this method 
+    tracks: list[Track] = [track for track in all_tracks if track.status != TrackState.TRACK_MERGED]
+
     all_moved = False
 
     if not tracks or any(not track.filename or not track.filename.strip() for track in tracks):
@@ -271,7 +277,7 @@ def move_files_post(transcode_out_path : str, job : Job) -> bool:
         if track.source == "MakeMKV":
             # MakeMKV's main-feature flag is unreliable for multi-title movies.
             files = os.listdir(transcode_out_path)
-            all_moved &= skip_transcode_movie(files, job, transcode_out_path, tracks)
+            all_moved &= skip_transcode_movie(files, job, transcode_out_path, all_tracks)
             break
         all_moved &= utils.move_files(transcode_out_path, track.filename, job, track.main_feature, track)
 
@@ -343,6 +349,10 @@ def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : 
     for file in files:
         # try to match it to a track
         track : Track = __match_file_to_track(file, tracks)
+
+        # Skip merged tracks
+        if track and track.status == TrackState.TRACK_MERGED:
+            continue
 
         # move largest file into main folder
         if file == largest_file_name:

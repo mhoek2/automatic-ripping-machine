@@ -250,6 +250,9 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
     # Mark all tracks as skipped initially
     # only main feature will be transcoded
     for track in job.tracks:
+        if track.status == TrackState.TRACK_MERGED:
+            continue
+        
         track.status = TrackState.TRACK_SKIPPED
     db.session.commit()
 
@@ -305,6 +308,9 @@ def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
 
     # check which tracks to transcode or skip
     for track in job.tracks:
+        if track.status == TrackState.TRACK_MERGED:
+            continue
+
         track.status = TrackState.TRACK_SKIPPED
 
         if int(track.track_number) > job.no_of_titles:
@@ -396,6 +402,9 @@ def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
 
     # Mark all tracks as skipped initially
     for track in job.tracks:
+        if track.status == TrackState.TRACK_MERGED:
+            continue
+    
         track.status = TrackState.TRACK_SKIPPED
 
     # Match file to track, build a list and set matched tracks to status: waiting
@@ -406,9 +415,11 @@ def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
         dest_file = os.path.splitext(file)[0]
         track = job.tracks.filter_by(filename=dest_file + ".mkv").first()
 
-        if track is not None:
-            track.status = TrackState.TRACK_WAITING
-            tracks.append((file, track))
+        if track is None or track.status == TrackState.TRACK_MERGED:
+            continue
+
+        track.status = TrackState.TRACK_WAITING
+        tracks.append((file, track))
 
     db.session.commit()
 

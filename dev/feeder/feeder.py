@@ -20,7 +20,7 @@ from arm.models.track import Track, TrackState
 from arm.models.system_drives import SystemDrives, CDS
 from arm.models.config import Config
 from arm.ripper.makemkv import manual_trackselect_wait, progress_log
-from arm.ripper import utils, makemkv, arm_ripper, logger
+from arm.ripper import utils, makemkv, arm_ripper, logger, studio
 
 import re
 from time import strftime
@@ -52,6 +52,8 @@ class Feeder:
         "waiting_transcode" : JobState.TRANSCODE_WAITING,
         "moving"            : JobState.POSTPROCESSING_MOVING,
     }
+
+    TRACK_MKV_COLOR = ("white", "red", "green", "blue", "yellow")
 
     def __init__( self ) -> None:
         self.data = json.loads(sys.argv[1]) if len(sys.argv) > 1 else {}
@@ -158,7 +160,7 @@ class Feeder:
 
         track_duration = duration / len(self.tracks) 
 
-        for track in self.tracks:
+        for index, track in enumerate(self.tracks):
             logging.info(f"[{datetime.now().strftime('%H:%M:%S')}] Start rip for track: #{track.track_number} - {track.basename}")
 
             if not track.process:
@@ -170,8 +172,9 @@ class Feeder:
 
             filename = os.path.join(self.rawpath, track.filename)
             bitrate = 8 * 1024 * 1024  # 8 Mbps
+            color = self.TRACK_MKV_COLOR[index % len(self.TRACK_MKV_COLOR)]
 
-            cmd = ["/usr/bin/ffmpeg", "-y", "-re", "-f", "lavfi", "-i", "color=c=white:s=1920x1080:r=25",
+            cmd = ["/usr/bin/ffmpeg", "-y", "-re", "-f", "lavfi", "-i", f"color=c={color}:s=1920x1080:r=25",
                 "-t", str(track_duration), "-b:v", str(bitrate), "-pix_fmt", "yuv420p",
                 "-progress", "pipe:1", "-nostats", "-f", "matroska", filename]
 
@@ -209,6 +212,12 @@ class Feeder:
         if self.config.NOTIFY_RIP:
             self._job_notificaton(self.job, f"{self.job.title} {constants.RIPPING_COMPLETE}")
 
+    def stage_studio(self, duration : float) -> None:
+        logging.info(f"Studio mode: [{self.job.config.STUDIO_MODE}]")
+        
+        # studio mode. Eg, allowing to merge tracks post rip
+        studio.start_studio_mode(self.job, self.log_file, self.transcode_in_path, self.transcode_out_path)
+
     def stage_ripping(self, duration : float ) -> None:
         use_make_mkv = arm_ripper.rip_with_mkv(self.job, 0)
         if use_make_mkv:
@@ -242,6 +251,9 @@ class Feeder:
         # auto mode
         else:
             self.__process_tracks(duration)
+
+        # studio mode
+        self.stage_studio(duration)
 
     def stage_transcode_waiting(self, duration : float ) -> None:
         logging.info("ARM: Waiting for transcoding slot")

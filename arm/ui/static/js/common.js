@@ -13,7 +13,8 @@ export const TrackState = Object.freeze({
     TRACK_SKIPPED       : 'skipped',
     TRACK_TRANSCODING   : 'transcoding',
     TRACK_TRANSCODED    : 'transcoded',
-    TRACK_MOVING        : 'moving'
+    TRACK_MOVING        : 'moving',
+    TRACK_MERGED        : "merged"
 })
 
 // arm/models/job.py
@@ -41,7 +42,10 @@ export const JobState = Object.freeze({
 	TRANSCODE_WAITING		: 'waiting_transcode',
 
 	// Postprocessing states
-	POSTPROCESSING_MOVING	: 'moving'
+	POSTPROCESSING_MOVING	: 'moving',
+
+    // Studio
+    STUDIO                  : "studio"
 });
 
 export const JobStateGroup = Object.freeze({
@@ -56,6 +60,10 @@ export const JobStateGroup = Object.freeze({
         JobState.MANUAL_WAIT_STARTED,
         JobState.VIDEO_WAITING,
         JobState.VIDEO_INFO,
+    ]),
+
+    STUDIO: new Set([
+        JobState.STUDIO,
     ]),
 
     TRANSCODING: new Set([
@@ -73,6 +81,7 @@ export const JOB_PIPELINE_STAGES = [
 	{ status: 'waiting',            label: 'Waiting',               icon: 'fa-clock'            },
 	{ status: 'info',               label: 'Disc Info',             icon: 'fa-compact-disc'     },
 	{ status: 'ripping',            label: 'Ripping',               icon: 'fa-download'         },
+	{ status: 'studio',             label: 'Studio',                icon: 'fa-clapperboard'     },
 	{ status: 'waiting_transcode',  label: 'Waiting to transcode',  icon: 'fa-hourglass-half'   },
 	{ status: 'transcoding',        label: 'Transcoding',           icon: 'fa-film'             },
 	{ status: 'moving',             label: 'Moving',                icon: 'fa-upload'           },

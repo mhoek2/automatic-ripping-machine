@@ -85,7 +85,11 @@
 .job-status.status-retry-track-info::after,
 .job-status.status-manual-meta-wait::after,
 .job-status.status-manual-trackselect-wait::after,
-.job-status.status-manual-trackselect-done::after {
+.job-status.status-manual-trackselect-done::after, 
+.job-status.status-manual-studio-wait::after,
+.job-status.status-manual-studio-input-done::after,
+.job-status.status-manual-studio-process::after
+{
     content: attr(data-manual-info);
     position: absolute;
     bottom: -2em;
@@ -149,6 +153,23 @@
     color: var(--color-action-starting);
     background: var(--color-action-starting-bg);
     animation: status-starting-pulse 1.8s ease-in-out infinite;
+}
+
+/* studio */
+.job-status.status-manual-studio-wait {
+    color: var(--color-action-required);
+    animation: statu-manual-edit-pulse 1.8s ease-in-out infinite;
+}
+
+.job-status.status-manual-studio-input-done,
+.job-status.status-manual-studio-process {
+    color: var(--color-action-studio);
+    animation: status-studio-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes status-studio-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(112, 72, 232, 0.15); }
+    50% { box-shadow: 0 0 0 5px rgba(112, 72, 232, 0); }
 }
 
 @keyframes statu-manual-edit-pulse {

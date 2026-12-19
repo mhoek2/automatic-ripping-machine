@@ -1,3 +1,4 @@
+import { ARM } from '../modal/modal.js';
 import { TrackState, JobState, JobStateGroup, JOB_PIPELINE_STAGES, safe_bool } from '../common.js';
 import { formatTimestamp, getWaitTimeRemaining, formatTrackLength, SECONDS_PER_MINUTE, MILLISECONDS_PER_SECOND } from '../time.js';
 import { job_refresh } from './state.js';
@@ -14,6 +15,10 @@ export function getJobIds(job) {
 }
 
 export function getManualTrackSelectTimeRemaining(job) {
+    return getWaitTimeRemaining(job, 30 * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND);
+}
+
+export function getManualStudioTimeRemaining(job) {
     return getWaitTimeRemaining(job, 30 * SECONDS_PER_MINUTE * MILLISECONDS_PER_SECOND);
 }
 
@@ -66,6 +71,10 @@ export function jobHasProgress(job) {
 
     // disc info failed, retry in 5 minutes
     if (job_status === JobState.VIDEO_INFO && getJobRetry(job)?.state === 'pending') 
+        return true;
+
+    // studio processing
+    if (job_status === JobState.STUDIO && safe_bool(job.studio_start) && job.operation_stage)
         return true;
 
     return false;
@@ -123,6 +132,17 @@ export function getStatusClass(job) {
     if (job_status === JobState.VIDEO_INFO && getJobRetry(job)?.state === 'pending')
         status += ' status-retry-track-info';
 
+    if (job_status === JobState.STUDIO) {
+        status += ' status-manual-studio-';
+
+        if (safe_bool(job.studio_start))
+            status += job.operation_stage ? 'process' : 'input-done'
+
+        // waiting for user input
+        else
+            status += 'wait';
+    }
+
     return status;
 }
 
@@ -147,6 +167,17 @@ export function renderJobStatusBadge(job) {
     // disc info failed, retry in 5 minutes
     if (job_status === JobState.VIDEO_INFO && getJobRetry(job)?.state === 'pending')
         manual_info = getDiscInfoRetryWaitTimeRemaining(job).relative;
+
+    // studio
+    if (job_status === JobState.STUDIO) {
+        // waiting for ARM to pick up
+        if (safe_bool(job.studio_start) && !job.operation_stage)
+            manual_info = 'Starting soon';
+
+        // waiting for user input
+        else
+            manual_info = getManualStudioTimeRemaining(job).relative;
+    }
 
     return `
         <span class="job-status ${statusClass}" 
@@ -203,7 +234,7 @@ export function renderTracks(job, root) {
     const tracks = job.tracks || [];
     const container = modal.find('#tracks .tracks-list').empty();
     const actions = modal.find('#tracks .tracks-actions').empty();
-
+    const job_status = job.status.toLowerCase();
     const manual_trackselect_time_remaining = getManualTrackSelectTimeRemaining(job);
     const manual_trackselect_enabled = job.manual_trackselect_enabled && !manual_trackselect_time_remaining.expired && (__is_authenticated_simple());
 
@@ -216,7 +247,7 @@ export function renderTracks(job, root) {
 
     $.each(tracks, function (_, track) {
         const title = track.filename || `Track ${track.track_number}`;
-        const row = $('<div>').addClass('track-row');
+        const row = $('<div>').addClass('track-row').attr('data-track-id', track.track_id);;
         const info = $('<div>').addClass('track-info');
         const heading = $('<div>').addClass('track-heading');
         const tags = $('<div>').addClass('track-tags');
@@ -229,7 +260,6 @@ export function renderTracks(job, root) {
             tags.append($('<span>').addClass(`track-tag ${className}`).text(label ? `${label}: ${value}` : value));
         };
 
-        console.log(track);
         addTag('', formatTrackLength(track.length, job.video_type), 'track-tag-duration');
         addTag('', track.fps ? `${track.fps} FPS` : null);
         addTag('', track.aspect_ratio);
@@ -251,6 +281,11 @@ export function renderTracks(job, root) {
 
         if (parseInt(track?.move_progress) == 100 )
             addTag('', 'Moved', 'track-tag-moved');
+
+        // studio
+        if (tags.find('.track-tag-ripped').length && !row.hasClass('skip-track'))
+            row.addClass('studio-draggable');
+
 
         // track status
         const track_status = track.status || TrackState.TRACK_WAITING;
@@ -303,6 +338,7 @@ export function renderTracks(job, root) {
         container.append(row);
     });
 
+    // actions
     if (manual_trackselect_time_remaining.expired && job.manual_trackselect_enabled)
         $('<div>', {
             class   : 'flash-alert flash-danger',
@@ -340,6 +376,22 @@ export function renderTracks(job, root) {
             });
         }).appendTo(actions);
     }
+
+    // studio
+    const tracksElement = container[0];
+    const studioEnabled = job_status === JobState.STUDIO && !safe_bool(job.studio_start);
+
+    if (Sortable.get(tracksElement))
+        Sortable.get(tracksElement).destroy();
+
+    if (studioEnabled) {
+        new Sortable(tracksElement, {
+            group: { name: 'studio', pull: 'clone', put: false },
+            sort: false,
+            animation: 150,
+            draggable: '.studio-draggable',
+        });
+    }
 }
 
 export function renderJobPipeline(job) {
@@ -349,16 +401,18 @@ export function renderJobPipeline(job) {
     const successful    = status === JobState.SUCCESS;
 
     const skipTranscode = safe_bool(job.config?.SKIP_TRANSCODE);
+    const skipStudio    = !safe_bool(job.config?.STUDIO_MODE);
 
     const currentIndex = finished
         ? JOB_PIPELINE_STAGES.length - 1
         : JOB_PIPELINE_STAGES.findIndex(stage => stage.status === status);
 
     const steps = JOB_PIPELINE_STAGES.map((stage, index) => {
-        const step_disabled = skipTranscode && [
-            JobState.TRANSCODE_WAITING, 
+        const step_disabled = (skipTranscode && [
+            JobState.TRANSCODE_WAITING,
             JobState.TRANSCODE_ACTIVE
-        ].includes(stage.status.toLowerCase());
+        ].includes(stage.status.toLowerCase())) 
+            || (skipStudio && stage.status === JobState.STUDIO);
 
         let state = 'pipeline-pending';
         let icon = stage.icon;
