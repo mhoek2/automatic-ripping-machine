@@ -78,6 +78,19 @@
             </div>
         </div>
 
+        <div class="form-layout-setting">
+            <label class="form-layout-setting-label">{{ form.STUDIO_MODE.label.text }}</label>
+            <div class="form-layout-setting-control {{ 'hidden' if not form_meta.allow_studio_mode }}">
+                <label class="arm-checkbox">
+                    {{ form.STUDIO_MODE(class="switch") }}
+                    <span></span>
+                </label>
+                {% if not form_meta.allow_studio_mode %}
+                    <div class="input-note-warning">No longer available</div>
+                {% endif %}
+            </div>
+        </div>
+
         <input name="mode" value="change_job_params" hidden>
         <input name="config_id" value="{{ config.CONFIG_ID }}" hidden>
 

@@ -259,8 +259,8 @@ HB_ARGS_BD: "--subtitle scan -F --subtitle-burned --audio-lang-list eng --all-au
 ##########################
 ## FFMPEG Parameters ##
 ##########################
-FFMPEG_CLI: FFMPEG
-FFMPEG_LOCAL: FFMPEG
+FFMPEG_CLI: "/usr/bin/ffmpeg"
+FFMPEG_LOCAL: "/usr/bin/ffmpeg"
 
 FFMPEG_PRE_FILE_ARGS: 
 FFMPEG_POST_FILE_ARGS:
@@ -368,3 +368,8 @@ JSON_URL: ""
 # File location of your apprise.yaml file
 # Leave blank to disable
 APPRISE: ""
+
+
+# An experimental feature that allows tracks to be merged post rip and before transcoding.
+# Leave disabled by default. Can be enabled on a per-job basis through the job settings.
+STUDIO_MODE: false

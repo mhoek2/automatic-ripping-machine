@@ -143,6 +143,9 @@ ARM_SETTINGS_GROUPS: dict[str, list[str]] = {
     "Apprise": [
         "APPRISE",
     ],
+    "Studio": [
+        "STUDIO_MODE",
+    ],
 }
 
 arm_config = _load_config(os.path.join(cur_cfg["INSTALLPATH"], "setup/arm.yaml"))

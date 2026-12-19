@@ -96,5 +96,6 @@
   "bootstrap_skin": "Bootstrap remote skin \n# You can find all versions available from \n#https://www.bootstrapcdn.com/bootswatch/\n# You will need to refresh the page to see the updated bootstrap skin",
   "language": "What language do you want A.R.M to use ?",
   "database_limit": "limit the number of jobs to show on each page, over 175 will make things go funky!",
-  "notify_refresh": "Set the Notification timeout value in milliseconds, values less than 1 second should be avoided."
+  "notify_refresh": "Set the Notification timeout value in milliseconds, values less than 1 second should be avoided.",
+  "STUDIO_MODE": "# An experimental feature that allows tracks to be merged post rip and before transcoding.\n# Leave disabled by default. Can be enabled on a per-job basis through the job settings."
 }

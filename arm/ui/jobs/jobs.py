@@ -336,7 +336,15 @@ def changeparams():
               JobState.MANUAL_WAIT_STARTED,
               JobState.VIDEO_WAITING,
               JobState.VIDEO_INFO,
-              JobState.VIDEO_RIPPING
+              JobState.VIDEO_RIPPING,
+              JobState.STUDIO,
+        ],
+        'allow_studio_mode' : job.status in [
+              JobState.IDLE,
+              JobState.MANUAL_WAIT_STARTED,
+              JobState.VIDEO_WAITING,
+              JobState.VIDEO_INFO,
+              JobState.VIDEO_RIPPING,
         ]
     }
 
