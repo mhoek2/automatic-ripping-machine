@@ -710,7 +710,7 @@ def makemkv_mkv(job : Job, rawpath : str):
         confirm_track_saved(track, rawpath)
 
 
-def makemkv(job : Job):
+def makemkv(job : Job, rip_info : dict):
     """
     Rip Blu-rays/DVDs with MakeMKV
 
@@ -753,14 +753,19 @@ def makemkv(job : Job):
     # get filesystem in order
     rawpath = setup_rawpath(job, os.path.join(str(job.config.RAW_PATH), str(job.title)))
     logging.info(f"Processing files to: {rawpath}")
-    # Rip BluRay
-    if (job.config.RIPMETHOD in ("backup", "backup_dvd")) and job.disctype == "bluray":
+    
+    # Blu-ray ONLY
+    # "backup": HandBrake/FFmpeg processes the backup, 
+    #           or it is retained as output if transcoding is disabled.
+    if rip_info["method"] == "backup":
         makemkv_backup(job, rawpath)
-    # Rip BluRay or DVD
-    elif job.config.RIPMETHOD == "mkv" or job.disctype == "dvd":
-        makemkv_mkv(job, rawpath)
+
+    # DVD/Blu-ray
+    # "mkv": MakeMKV extracts individual MKV files for transcoding,
+    # or they are retained as final output if transcoding is disabled.
     else:
-        logging.info("I'm confused what to do....  Passing on MakeMKV")
+        makemkv_mkv(job, rawpath)
+
     job.eject()
     logging.info(f"Exiting MakeMKV processing with return value of: {rawpath}")
     return rawpath

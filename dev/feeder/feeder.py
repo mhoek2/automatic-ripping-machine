@@ -62,6 +62,8 @@ class Feeder:
         self.drive_mount    = self.data.get("drive", -1)
         self.drive_mode     = self.data.get("drive_mode", False)
 
+        self.rip_info       = None
+        
         if self.command not in self.FEEDER_SCENARIOS:
             raise SystemExit(f"Unknown scenario: {self.command}\nUse: {', '.join(self.FEEDER_SCENARIOS)}")
         
@@ -128,6 +130,9 @@ class Feeder:
             logging.info(f"MANUAL_WAIT disabled")
 
     def stage_reading_disc_info(self, duration : float ) -> None:
+        self.rip_info = arm_ripper.detect_visual_media_rip_method(self.job, protection=False)
+        arm_ripper.log_visual_media_rip_method(self.rip_info)
+
         time.sleep(3.0)
         
         self.tracks : list[Track] = self.__make_tracks()
@@ -218,9 +223,8 @@ class Feeder:
         # studio mode. Eg, allowing to merge tracks post rip
         studio.start_studio_mode(self.job, self.log_file, self.transcode_in_path, self.transcode_out_path)
 
-    def stage_ripping(self, duration : float ) -> None:
-        use_make_mkv = arm_ripper.rip_with_mkv(self.job, 0)
-        if use_make_mkv:
+    def stage_ripping(self, duration : float ) -> None:        
+        if self.rip_info["ripper"] == "makemkv":
             logging.info("************* Ripping disc with MakeMKV (simulate) *************")
             self.makemkv_out_path   = self.rawpath # usually captured by makemkv
             self.transcode_in_path  = self.makemkv_out_path
@@ -255,6 +259,9 @@ class Feeder:
         # studio mode
         self.stage_studio(duration)
 
+        # Re-evaluate the processing plan in case settings changed
+        self.rip_info = arm_ripper.update_visual_media_rip_method(self.job, self.rip_info, protection=False)
+
     def stage_transcode_waiting(self, duration : float ) -> None:
         logging.info("ARM: Waiting for transcoding slot")
 
@@ -263,21 +270,21 @@ class Feeder:
     def stage_transcoding(self, duration : float ) -> None:
         logging.info("HandBrake: Reading source")
 
-        protection = False
-        arm_ripper.start_transcode(self.job, self.log_file, self.transcode_in_path, self.transcode_out_path, protection)
+        arm_ripper.start_transcode(self.job, self.rip_info, self.log_file, self.transcode_in_path, self.transcode_out_path, protection=False)
         
         time.sleep(duration)
 
     def stage_postprocessing(self, duration : float ) -> None:
-        use_make_mkv = arm_ripper.rip_with_mkv(self.job, 0)
-
-        logging.info(f"Transcode status: [{self.job.config.SKIP_TRANSCODE}] and MakeMKV Status: [{use_make_mkv}]")
-        if self.job.config.SKIP_TRANSCODE and use_make_mkv:
+        # If ripped with MakeMKV remove the 'out' folder and set the raw as the output
+        if self.rip_info["transcode"] is None and self.rip_info["ripper"] == "makemkv":
+            logging.info("Transcoding disabled and MakeMKV was used; keeping raw output")
             utils.delete_job_files([self.transcode_out_path])
             self.transcode_out_path = self.transcode_in_path
 
+        # Update final path if user has set a custom/manual title
         logging.info(f"Job title status: [{self.job.title_manual}]")
         if self.job.title_manual:
+            # Remove the old final dir
             utils.delete_job_files([self.final_directory])
             job_title = utils.fix_job_title(self.job)
             self.final_directory = os.path.join(self.job.config.COMPLETED_PATH, self.type_sub_folder, job_title)
@@ -293,6 +300,9 @@ class Feeder:
 
         # Movie the movie poster if we have one - no longer needed, now handled by save_movie_poster   
         utils.move_movie_poster(self.final_directory, self.transcode_out_path)
+
+        # Scan Emby if arm.yaml requires it
+        # utils.scan_emby()
 
         # Set permissions if arm.yaml requires it
         utils.set_permissions(self.final_directory)
@@ -529,8 +539,8 @@ class Feeder:
         logging.info(f"[{datetime.now().strftime('%H:%M:%S')}] Starting simulation for: {self.job.title} [{total_duration_seconds}s total duration]")
         
         for stage in self.SIMULATION_STAGES:
-            if self.config.SKIP_TRANSCODE and JobState(stage["state"]) in JobStateGroup.TRANSCODING:
-                logging.info(f"[{datetime.now().strftime('%H:%M:%S')}] Transcoding is disabled, skipping transcode")
+            if self.rip_info and self.rip_info["transcode"] is None and JobState(stage["state"]) in JobStateGroup.TRANSCODING:
+                logging.info("Transcoding is disabled, skipping transcode")
                 continue
                 
             self.job.status = stage["state"]

@@ -232,7 +232,7 @@ def evaluate_and_register_tracks(tracks : list[dict], job : Job):
                         "FFmpeg")
 
 
-def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
+def ffmpeg_main_feature(src_path : str, out_path : str, logfile : str, job : Job) -> None:
     """
     Process dvd with main_feature enabled.\n\n
     :param src_path: Path to source for ffmpeg (dvd or files)\n
@@ -289,7 +289,7 @@ def ffmpeg_main_feature(src_path : str, out_path : str, job : Job) -> None:
     else:
         transcoding_success(job, track, out_file_path)
 
-def ffmpeg_all(src_path : str, out_path : str, job : Job) -> None:
+def ffmpeg_all(src_path : str, out_path : str, logfile : str, job : Job) -> None:
     """
     Process all titles on the dvd\n
     :param src_path: Path to source for FFmpeg (dvd or files)\n
@@ -388,7 +388,7 @@ def get_track_info(src_path : str, job : Job):
     evaluate_and_register_tracks(tracks, job)
 
 
-def ffmpeg_mkv(src_path : str, out_path : str, job : Job) -> None:
+def ffmpeg_mkv(src_path : str, out_path : str, logfile : str, job : Job) -> None:
     """
     Process all mkv files in a directory.\n\n
     :param src_path: Path to source for FFmpeg (dvd or files)\n
