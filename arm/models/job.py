@@ -53,16 +53,12 @@ class JobState(str, enum.Enum):
           show, for example, the pure transcoding time without the waiting
           time.
     """
-
     # Job Finished States
-    SUCCESS = "success"
-    FAILURE = "fail"
-
-    # Manual wait (see job.config.MANUAL_WAIT)
-    MANUAL_WAIT_STARTED = "waiting"
+    SUCCESS                 = "success"
+    FAILURE                 = "fail"
 
     # Job Initialized or Pending
-    IDLE = "active"
+    IDLE                    = "active"
     """An Idle Job may proceed to ripping or to finished.
 
     - When initializing a job, the job is set to active
@@ -70,26 +66,32 @@ class JobState(str, enum.Enum):
     - After ABCD finishes, Job is set to active
     """
 
+    # Manual meta wait (see job.config.MANUAL_WAIT)
+    MANUAL_WAIT_STARTED     = "waiting_meta"
+    """Triggered after disc is inserted, 1 minute wait"""
+
     # Video Ripping States
-    VIDEO_RIPPING = "ripping"
-    """Indicate that makemkv is ripping."""
-    VIDEO_WAITING = "waiting"
-    """Indicate that the job waits for user input or for the next queue slot."""
-    VIDEO_INFO = "info"
+    VIDEO_INFO_WAITING      = "waiting_video_info"
+    """Waiting for an availaible makemkv info slot"""
+    VIDEO_INFO              = "info"
     """Indicate that the job calls makemkv info"""
+    VIDEO_WAITING           = "waiting_video_manual"
+    """Indicate that the job waits for user input or for the next queue slot."""
+    VIDEO_RIPPING           = "ripping"
+    """Indicate that makemkv is ripping."""
 
     # Audio ripping states
-    AUDIO_RIPPING = "ripping"
+    AUDIO_RIPPING           = "ripping"
 
     # Transcoding states
-    TRANSCODE_ACTIVE = "transcoding"
-    TRANSCODE_WAITING = "waiting_transcode"
+    TRANSCODE_ACTIVE        = "transcoding"
+    TRANSCODE_WAITING       = "waiting_transcode"
 
     # Postprocessing states
-    POSTPROCESSING_MOVING = "moving"
+    POSTPROCESSING_MOVING   = "moving"
 
     # Studio
-    STUDIO = "studio"
+    STUDIO                  = "studio"
 
 class JobStateGroup:
     """Groups of job states for categorization and filtering."""
@@ -100,11 +102,12 @@ class JobStateGroup:
     }
 
     RIPPING = {
+        JobState.MANUAL_WAIT_STARTED,
+        JobState.VIDEO_INFO_WAITING,
+        JobState.VIDEO_INFO,
+        JobState.VIDEO_WAITING,
         JobState.AUDIO_RIPPING,
         JobState.VIDEO_RIPPING,
-        JobState.MANUAL_WAIT_STARTED,
-        JobState.VIDEO_WAITING,
-        JobState.VIDEO_INFO,
     }
 
     STUDIO = {

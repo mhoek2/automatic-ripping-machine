@@ -1,6 +1,7 @@
 import { ARM } from '../modal.js';
 import { JobState, safe_bool } from '../../common.js';
-import { getJobIds, getActiveJob, renderTracks, renderJobStatusBadge, renderJobPipeline, renderProgress, renderJobActions } from '../../jobs/job.js';
+import { getJobIds, getActiveJob, renderTracks, renderJobStatusBadge, renderProgress, renderJobActions } from '../../jobs/job.js';
+import { renderJobPipeline } from '../../jobs/job_pipeline.js';
 import { formatTimestamp, formatTrackLength } from '../../time.js';
 
 
@@ -166,6 +167,9 @@ ARM.modal.jobs.details = {
 			!safe_bool(job.manual_trackselect_enabled)
 		);
 
+		// manual mode only available using MakeMKV as ripper.
+		const makemkv_mode = job.rip_info?.ripper === 'makemkv';
+
 		const manual_mode = safe_bool(job.manual_mode);
 		const mode_item = $('<div>').addClass('job-details-meta-item');
 
@@ -173,7 +177,7 @@ ARM.modal.jobs.details = {
 		$('<span>').addClass('job-details-meta-label').text('Ripping mode').appendTo(mode_item);
 
 		// action
-		if (metadata_wait && __is_authenticated_simple()) {
+		if (makemkv_mode && metadata_wait && __is_authenticated_simple()) {
 			const toggle = $('<div>').addClass('job-mode-toggle');
 
 			$.each(['auto', 'manual'], function (_, mode) {

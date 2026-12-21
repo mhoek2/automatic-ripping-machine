@@ -1,13 +1,14 @@
 import { ARM } from '../modal.js';
-import { getActiveJob, renderJobPipeline, renderProgress } from '../../jobs/job.js';
+import { getActiveJob, renderProgress } from '../../jobs/job.js';
+import { renderJobPipeline } from '../../jobs/job_pipeline.js';
 import { startLogViewer } from '../../logs.js';
 
 ARM.modal.jobs = ARM.modal.jobs || {};
 
 ARM.modal.jobs.pipeline = {
-	modal		: '#jobs_pipeline_modal',
-	job_id		: null,
-	log_viewer	: null,
+	modal				: '#jobs_pipeline_modal',
+	job_id				: null,
+	log_viewer			: null,
 
 	open(options = {}) {
 		const _modal = ARM.modal.jobs.pipeline;

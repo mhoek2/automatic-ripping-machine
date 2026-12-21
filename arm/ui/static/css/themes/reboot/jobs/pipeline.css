@@ -166,3 +166,224 @@
 		transition: none;
 	}
 }
+
+/* Pipeline overview */
+.job-pipeline-overview {
+    display:flex;
+    justify-content: end;
+    align-items:center;
+    flex-wrap:wrap;
+    gap:1em;
+    margin-top:8px;
+    padding:8px 12px;
+    font-size:.7rem;
+}
+.pipeline-overview-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--color-text-muted);
+    background: var(--color-info-bg);
+    padding: 0.4em;
+    border-radius: 8px;
+}
+.pipeline-overview-item i { color:var(--color-accent); }
+.pipeline-overview-item strong { color:var(--color-text); }
+.pipeline-details-toggle {
+    display:flex;
+    align-items:center;
+    gap:6px;
+    padding: 0.4em;
+    border: 0;
+    border-radius: 8px;
+    font-size:.7rem;
+    background:var(--color-surface-raised);
+    color:var(--color-text);
+    cursor:pointer;
+}
+.pipeline-details-toggle:hover { background:var(--color-surface-hover); }
+.pipeline-details-chevron { transition:transform 150ms ease; }
+.pipeline-details-chevron.rotated { transform:rotate(180deg); }
+.pipeline-details-content { flex-basis:100%; min-width:0; }
+.pipeline-details-content .job-pipeline-info { margin-top:8px; }
+
+/* Pipeline info */
+.job-pipeline-info .pipeline-viewport {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+}
+	.job-pipeline-info .pipeline-viewport::-webkit-scrollbar {
+		width: 10px;
+	}
+
+	.job-pipeline-info .pipeline-viewport::-webkit-scrollbar-track {
+		background: var(--color-scrollbar-track);
+		border-radius: 6px;
+	}
+
+	.job-pipeline-info .pipeline-viewport::-webkit-scrollbar-thumb {
+		background: var(--color-scrollbar-thumb);
+		border-radius: 6px;
+	}
+
+	.job-pipeline-info .pipeline-viewport::-webkit-scrollbar-thumb:hover {
+		background: var(--color-scrollbar-thumb-hover);
+	}
+
+.job-pipeline-info .pipeline-canvas {
+    position: relative !important;
+    display: block !important;
+    width: 1100px;
+    height: 1300px;
+    margin: 0 auto;
+}
+
+.job-pipeline-info .pipeline-connections {
+    position: absolute !important;
+    display: block !important;
+    inset: 0;
+    width: 1100px;
+    height: 1300px;
+    z-index: 0;
+    overflow: visible;
+}
+
+.job-pipeline-info .pipeline-connection path {
+    fill: none !important;
+    stroke: var(--color-border-strong) !important;
+    stroke-width: 2.5px !important;
+}
+
+.job-pipeline-info .pipeline-connection.active path {
+    stroke: var(--color-accent) !important;
+    stroke-width: 4px !important;
+}
+
+.job-pipeline-info .pipeline-connection text {
+    fill: var(--color-text-muted) !important;
+    font-size: 12px !important;
+    font-weight: 700;
+    text-anchor: middle;
+}
+
+.job-pipeline-info .pipeline-connection.active text {
+    fill: var(--color-accent) !important;
+}
+
+.job-pipeline-info .pipeline-node {
+    position: absolute !important;
+    display: flex !important;
+    align-items: center;
+    box-sizing: border-box;
+    width: 210px;
+    min-height: 70px;
+    padding: 10px;
+    gap: 9px;
+    border: 1px solid var(--color-border-strong) !important;
+    border-radius: 9px !important;
+    background: var(--color-surface) !important;
+    color: var(--color-text) !important;
+    opacity: 0.4;
+    z-index: 2;
+}
+
+.job-pipeline-info .pipeline-node.active {
+    opacity: 1;
+    border: 2px solid var(--color-accent) !important;
+    background: var(--color-surface-raised) !important;
+    box-shadow: var(--shadow-card) !important;
+}
+
+.job-pipeline-info .pipeline-node.unknown {
+    opacity: 0.85;
+    border: 2px dashed var(--color-warning) !important;
+}
+
+.job-pipeline-info .pipeline-node-icon {
+    display: flex !important;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--color-surface-raised);
+    color: var(--color-text-muted);
+}
+
+.job-pipeline-info .pipeline-node.active .pipeline-node-icon {
+    background: var(--color-accent) !important;
+    color: var(--color-text-inverse) !important;
+}
+
+.job-pipeline-info .pipeline-node-text {
+    display: flex !important;
+    flex-direction: column;
+    min-width: 0;
+    gap: 3px;
+}
+
+.job-pipeline-info .pipeline-node-text strong {
+    color: var(--color-text);
+    font-size: 12px !important;
+    line-height: 1.3;
+}
+
+.job-pipeline-info .pipeline-node-text small {
+    display: block;
+    font-size: 11px !important;
+    line-height: 1.3;
+    color: var(--color-text-muted);
+}
+
+.job-pipeline-info .pipeline-node-check {
+    display: flex !important;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 19px;
+    height: 19px;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--color-accent);
+    color: var(--color-text-inverse);
+    font-size: 10px;
+}
+
+.job-pipeline-info .pipeline-start,
+.job-pipeline-info .pipeline-terminal {
+    border-radius: 30px !important;
+}
+
+.job-pipeline-info .pipeline-terminal {
+    background: var(--color-info-bg) !important;
+}
+
+.job-pipeline-info .pipeline-decision .pipeline-node-icon {
+    border-radius: 50%;
+}
+
+.job-pipeline-info .pipeline-edge-label {
+    position: absolute;
+    z-index: 3;
+    transform: translate(-50%, -50%);
+    display: inline-block;
+    width: max-content;
+    padding: 3px 8px;
+    border: 1px solid var(--color-border);
+    border-radius: 5px;
+    background: var(--color-surface);
+    color: var(--color-text-muted);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.job-pipeline-info .pipeline-edge-label.active {
+    border-color: var(--color-accent);
+    background: var(--color-surface);
+    color: var(--color-accent);
+}

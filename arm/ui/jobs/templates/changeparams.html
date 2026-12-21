@@ -66,13 +66,13 @@
         </div>
 
         <div class="form-layout-setting">
-            <label class="form-layout-setting-label">{{ form.SKIP_TRANSCODE.label.text }}</label>
-            <div class="form-layout-setting-control {{ 'hidden' if not form_meta.allow_skip_transcode }}">
+            <label class="form-layout-setting-label">{{ form.TRANSCODE.label.text }}</label>
+            <div class="form-layout-setting-control {{ 'hidden' if not form_meta.allow_transcode }}">
                 <label class="arm-checkbox">
-                    {{ form.SKIP_TRANSCODE(class="switch") }}
+                    {{ form.TRANSCODE(class="switch") }}
                     <span></span>
                 </label>
-                {% if not form_meta.allow_skip_transcode %}
+                {% if not form_meta.allow_transcode %}
                     <div class="input-note-warning">No longer available</div>
                 {% endif %}
             </div>

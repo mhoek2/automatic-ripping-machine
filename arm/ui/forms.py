@@ -23,7 +23,7 @@ class ChangeParamsForm(FlaskForm):
                                                    ('music', 'Music'), ('data', 'Data')])
     # "music", "dvd", "bluray" and "data"
     MAINFEATURE = BooleanField('Main Feature: ')
-    SKIP_TRANSCODE = BooleanField('Skip Transcoding: ')
+    TRANSCODE = BooleanField('Transcode: ') # inverted from stored SKIP_TRANSCODE
     MINLENGTH = IntegerField('Minimum Length: ')
     MAXLENGTH = IntegerField('Maximum Length: ')
     STUDIO_MODE = BooleanField('Studio: ')

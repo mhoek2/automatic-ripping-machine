@@ -23,16 +23,17 @@ export const JobState = Object.freeze({
 	SUCCESS					: 'success',
 	FAILURE					: 'fail',
 
-	// Manual wait
-	MANUAL_WAIT_STARTED		: 'waiting',
+	// Manual meta wait
+	MANUAL_WAIT_STARTED		: 'waiting_meta',
 
 	// Job Initialized or Pending
 	IDLE					: 'active',
 
 	// Video Ripping States
 	VIDEO_RIPPING			: 'ripping',
-	VIDEO_WAITING			: 'waiting',
+	VIDEO_INFO_WAITING		: 'waiting_video_info',
 	VIDEO_INFO				: 'info',
+    VIDEO_WAITING           : 'waiting_video_manual',
 
 	// Audio Ripping States
 	AUDIO_RIPPING			: 'ripping',
@@ -77,15 +78,14 @@ export const JobStateGroup = Object.freeze({
 });
 
 export const JOB_PIPELINE_STAGES = [
-	{ status: 'active',             label: 'Active',                icon: 'fa-circle-play'      },
-	{ status: 'waiting',            label: 'Waiting',               icon: 'fa-clock'            },
-	{ status: 'info',               label: 'Disc Info',             icon: 'fa-compact-disc'     },
-	{ status: 'ripping',            label: 'Ripping',               icon: 'fa-download'         },
-	{ status: 'studio',             label: 'Studio',                icon: 'fa-clapperboard'     },
-	{ status: 'waiting_transcode',  label: 'Waiting to transcode',  icon: 'fa-hourglass-half'   },
-	{ status: 'transcoding',        label: 'Transcoding',           icon: 'fa-film'             },
-	{ status: 'moving',             label: 'Moving',                icon: 'fa-upload'           },
-	{ status: 'success',            label: 'Finished',              icon: 'fa-flag-checkered'   }
+    { status: [JobState.IDLE, JobState.MANUAL_WAIT_STARTED],            label: 'Active',                icon: 'fa-circle-play'    },
+    { status: [JobState.VIDEO_INFO_WAITING, JobState.VIDEO_INFO],       label: 'Disc Info',             icon: 'fa-compact-disc'   },
+    { status: [JobState.VIDEO_WAITING],                                 label: 'Waiting for selection', icon: 'fa-clock'          },
+    { status: [JobState.VIDEO_RIPPING],                                 label: 'Ripping',               icon: 'fa-download'       },
+    { status: [JobState.STUDIO],                                        label: 'Studio',                icon: 'fa-clapperboard'   },
+    { status: [JobState.TRANSCODE_WAITING, JobState.TRANSCODE_ACTIVE],  label: 'Transcoding',           icon: 'fa-film'           },
+    { status: [JobState.POSTPROCESSING_MOVING],                         label: 'Moving',                icon: 'fa-upload'         },
+    { status: [JobState.SUCCESS],                                       label: 'Finished',              icon: 'fa-flag-checkered' }
 ];
 
 /**

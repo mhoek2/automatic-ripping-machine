@@ -394,60 +394,6 @@ export function renderTracks(job, root) {
     }
 }
 
-export function renderJobPipeline(job) {
-    const status        = job.status;
-    const finished      = JobStateGroup.FINISHED.has(status);
-    const failed        = status === JobState.FAILURE;
-    const successful    = status === JobState.SUCCESS;
-
-    const skipTranscode = safe_bool(job.config?.SKIP_TRANSCODE);
-    const skipStudio    = !safe_bool(job.config?.STUDIO_MODE);
-
-    const currentIndex = finished
-        ? JOB_PIPELINE_STAGES.length - 1
-        : JOB_PIPELINE_STAGES.findIndex(stage => stage.status === status);
-
-    const steps = JOB_PIPELINE_STAGES.map((stage, index) => {
-        const step_disabled = (skipTranscode && [
-            JobState.TRANSCODE_WAITING,
-            JobState.TRANSCODE_ACTIVE
-        ].includes(stage.status.toLowerCase())) 
-            || (skipStudio && stage.status === JobState.STUDIO);
-
-        let state = 'pipeline-pending';
-        let icon = stage.icon;
-
-        if (step_disabled) {
-            state   = 'step-disabled';
-        } else if (finished && successful && index <= currentIndex) {
-            state   = 'pipeline-done';
-            icon    = 'fa-check';
-        } else if (finished && failed && index === currentIndex) {
-            state   = 'pipeline-failed';
-            icon    = 'fa-xmark';
-        } else if (!finished && currentIndex !== -1 && index < currentIndex) {
-            state   = 'pipeline-done';
-            icon    = 'fa-check';
-        } else if (!finished && index === currentIndex) {
-            state   = 'pipeline-current';
-        }
-
-        return `
-            <div class="job-pipeline-step ${state}">
-                <span class="job-pipeline-icon">
-                    <i class="fa-solid ${icon}" aria-hidden="true"></i>
-                </span>
-                <span class="job-pipeline-label">${stage.label}</span>
-            </div>`;
-    }).join('');
-
-    return `
-        <div class="job-status-pipeline" data-status="${status}" aria-label="Job status pipeline">
-            ${steps}
-        </div>
-    `;
-}
-
 export function renderProgress(job) {
     if (!jobHasProgress(job)) return '';
 

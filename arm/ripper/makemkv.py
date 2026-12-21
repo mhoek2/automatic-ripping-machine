@@ -611,7 +611,7 @@ def makemkv_info(job : Job, select=None, index=9999, options=None, update_status
     wait_time = job.config.MANUAL_WAIT_TIME
     max_processes = cfg.arm_config["MAX_CONCURRENT_MAKEMKVINFO"]
     if update_status:
-        job.status = JobState.VIDEO_WAITING
+        job.status = JobState.VIDEO_INFO_WAITING
         db.session.commit()
     utils.sleep_check_process("makemkvcon", max_processes, sleep=(10, wait_time, 10))
     if update_status:

@@ -67,7 +67,7 @@ def detect_visual_media_rip_method(job : Job, protection : bool = False) -> dict
     # "makemkv"     - MakeMKV handles the initial extraction. (individual .mkv file OR decrypted backup(bluray only))
     # "transcoder"  - Skip MakeMKV; HandBrake/FFmpeg reads directly from the disc.
     #
-    # MakeMKV methods:
+    # Methods:
     # "backup"      - Decrypted Blu-ray backup directory (BDMV structure).
     #                 HandBrake/FFmpeg reads the backup directly from this directory.
     # "mkv"         - Directory containing individual MKV files extracted by MakeMKV.
@@ -81,27 +81,45 @@ def detect_visual_media_rip_method(job : Job, protection : bool = False) -> dict
     #
     if job.disctype == "bluray":
         if job.config.RIPMETHOD in ("backup", "backup_dvd"):
+            route = "backup"
             rip_info = {
-                "ripper": "makemkv", 
+                "ripper": "makemkv",
                 "method": "backup",     # Create a decrypted backup for transcoding, or retain as output if transcoding is skipped.
             }
         else:
+            route = "mkv"
             rip_info = {
-                "ripper": "makemkv", 
+                "ripper": "makemkv",
                 "method": "mkv",        # Extract individual tracks as MKV files (MakeMKV may not always produce individual tracks as expected).
             }
 
     elif job.disctype == "dvd":
-        if job.config.RIPMETHOD == "backup_dvd" or protection or job.config.SKIP_TRANSCODE or (not job.config.MAINFEATURE and job.config.RIPMETHOD == "mkv"):
+        if job.config.RIPMETHOD == "backup_dvd":
+            route = "backup_dvd"
+        elif protection:
+            route = "protection"
+        elif job.config.SKIP_TRANSCODE:
+            route = "skip_transcode"
+        elif not job.config.MAINFEATURE and job.config.RIPMETHOD == "mkv":
+            route = "mkv"
+        else:
+            route = "disc"
+
+        # Skip MakeMKV; HandBrake/FFmpeg reads and rips directly from the disc.
+        if route == "disc":
             rip_info = {
-                "ripper": "makemkv", 
-                "method": "mkv",        # normal operation, MakeMKV rips individual tracks
+                "ripper": "transcoder",
+                "method": "disc",
             }
+
+        # Normal operation, MakeMKV rips individual tracks.
         else:
             rip_info = {
-                "ripper": "transcoder", 
-                "method": "disc",       # Skip MakeMKV; HandBrake/FFmpeg reads and rips directly from the disc.
+                "ripper": "makemkv",
+                "method": "mkv",
             }
+
+    rip_info["route"] = route
 
     # Transcoding
     # None              - Transcoding is disabled.
@@ -113,6 +131,12 @@ def detect_visual_media_rip_method(job : Job, protection : bool = False) -> dict
         transcode = None
     elif rip_info["method"] == "mkv" and job.config.RIPMETHOD == "mkv":
         transcode = "mkv"
+    # the condition above may have a flaw:
+    # DVD + backup_dvd: rips using makemkv, sets out_path=rawpath, then transcoder:all will retry to rip from disk?
+    # Maybe "backup_dvd" should use "mkv" transode method too?
+    # "backup_dvd" is inteded fr bluray only, yet regular dvd also uses the setting .. 
+    #elif rip_info["method"] == "mkv" and job.config.RIPMETHOD in ("mkv", "backup_dvd"):  
+    #    transcode = "mkv"
     elif job.video_type == "movie" and job.config.MAINFEATURE and job.hasnicetitle:
         transcode = "main_feature"
     else:

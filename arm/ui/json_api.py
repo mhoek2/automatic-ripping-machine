@@ -25,7 +25,6 @@ from arm.ui.forms import ChangeParamsForm
 from arm.ui.utils import arm_db_cfg, job_id_validator, database_updater, endpoint_meta
 from arm.ui.settings.utils import drive as drive_utils # noqa E402
 
-
 def get_unseen_notifications():
     """Get all current notifications"""
     all_notification = Notifications.query.filter_by(seen=False)
@@ -35,6 +34,8 @@ def get_unseen_notifications():
 
 def serialize_job_results(jobs : list[Job]):
     """Serialize jobs using the same format as the existing JSON API."""
+    from arm.ripper.arm_ripper import detect_visual_media_rip_method # for now
+
     job_results = {}
 
     for i, job in enumerate(jobs):
@@ -66,7 +67,8 @@ def serialize_job_results(jobs : list[Job]):
 			}
 			for track in tracks
 		]
-        
+
+        result['rip_info'] = detect_visual_media_rip_method(job)
         result['manual_trackselect_enabled'] = (
             job.manual_mode
             and job.status == JobState.VIDEO_WAITING
@@ -491,11 +493,15 @@ def change_job_params(config_id):
         cfg.arm_config["RIPMETHOD"] = config.RIPMETHOD = format(form.RIPMETHOD.data)
         # must be 1 for True 0 for False
         cfg.arm_config["MAINFEATURE"] = config.MAINFEATURE = 1 if format(form.MAINFEATURE.data).lower() == "true" else 0
-        cfg.arm_config["SKIP_TRANSCODE"] = config.SKIP_TRANSCODE = 1 if format(form.SKIP_TRANSCODE.data).lower() == "true" else 0
+
+        # Form uses Transcode (enabled), while config stores SKIP_TRANSCODE (inverted).
+        cfg.arm_config["SKIP_TRANSCODE"] = config.SKIP_TRANSCODE = 0 if format(form.TRANSCODE.data).lower() == "true" else 1
+        
         cfg.arm_config["STUDIO_MODE"] = config.STUDIO_MODE = 1 if format(form.STUDIO_MODE.data).lower() == "true" else 0
         args = {'disctype': job.disctype}
         message = f'Parameters changed. Rip Method={config.RIPMETHOD}, Main Feature={config.MAINFEATURE},' \
                   f'Minimum Length={config.MINLENGTH}, Maximum Length={config.MAXLENGTH}, Disctype={job.disctype}'
+        
         # We don't need to set the config as they are set with job commit
         notification = Notifications(f"Job: {job.job_id} Config updated!", message)
         db.session.add(notification)

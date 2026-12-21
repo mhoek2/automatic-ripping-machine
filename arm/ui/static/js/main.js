@@ -5,6 +5,7 @@ import './notification.js';
 import './sysinfo.js';
 import './jobs/state.js';
 import './jobs/job.js';
+import './jobs/job_pipeline.js';
 import './jobs/refresh.js';
 import './database.js';
 import './modal/modal.js';

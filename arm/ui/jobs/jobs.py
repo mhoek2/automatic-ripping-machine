@@ -311,39 +311,42 @@ def changeparams():
     config_id = request.args.get('config_id')
     job : Job = Job.query.get(config_id)
     config = job.config
-    form = ChangeParamsForm(obj=config)
+    form = ChangeParamsForm(meta={'csrf': False}, obj=config, data={
+        'TRANSCODE': not bool(config.SKIP_TRANSCODE),
+    })
 
+    # what settings are allow to be changed and when
     form_meta = {
         'allow_rip_method' : job.status in [
               JobState.IDLE,
-              JobState.VIDEO_WAITING, # doesnt account for manual mode yet!
+              JobState.MANUAL_WAIT_STARTED,
         ],
         'allow_disc_type' : job.status in [
               JobState.IDLE,
-              JobState.VIDEO_WAITING, # doesnt account for manual mode yet!
+              JobState.MANUAL_WAIT_STARTED,
         ],
         'allow_main_feature' : job.status in [
               JobState.IDLE,
-              JobState.VIDEO_WAITING,
-              JobState.MANUAL_WAIT_STARTED, 
+              JobState.MANUAL_WAIT_STARTED,
         ],
         'allow_length' : job.status in [
               JobState.IDLE,
-              JobState.VIDEO_WAITING, # doesnt account for manual mode yet!
+              JobState.MANUAL_WAIT_STARTED,
         ],
-        'allow_skip_transcode' : job.status in [
+        'allow_transcode' : job.status in [
               JobState.IDLE,
               JobState.MANUAL_WAIT_STARTED,
-              JobState.VIDEO_WAITING,
+              JobState.VIDEO_INFO_WAITING,
               JobState.VIDEO_INFO,
+              JobState.VIDEO_WAITING,
               JobState.VIDEO_RIPPING,
-              JobState.STUDIO,
         ],
         'allow_studio_mode' : job.status in [
               JobState.IDLE,
               JobState.MANUAL_WAIT_STARTED,
-              JobState.VIDEO_WAITING,
+              JobState.VIDEO_INFO_WAITING,
               JobState.VIDEO_INFO,
+              JobState.VIDEO_WAITING,
               JobState.VIDEO_RIPPING,
         ]
     }
