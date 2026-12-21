@@ -670,6 +670,19 @@ def makemkv_backup(job : Job, rawpath : str):
     logging.info("Backing up disc")
     collections.deque(run(cmd, OutputType.MSG), maxlen=0)
 
+def makemkv_find_main_feature(job: Job):
+    # Filesize first: extras can have more chapters than the film (#1832)
+    main_feature : Track = Track.query.filter_by(job_id=job.job_id).order_by(
+        Track.filesize.desc(),
+        Track.chapters.desc(),
+        Track.track_number.asc()
+    ).first()
+
+    for track in job.tracks:
+        track.main_feature = (main_feature is not None and track.track_id == main_feature.track_id)
+
+    db.session.commit()
+    return main_feature
 
 def makemkv_mkv(job : Job, rawpath : str):
     """Rip Blu-ray/DVD titles using MakeMKV."""
@@ -684,14 +697,17 @@ def makemkv_mkv(job : Job, rawpath : str):
     # On concurrent info fetches, MakeMKV occasionally reports 0 tracks, 
     # retry at least once.
     retry_track_info(job, max_retries=1)
-    
+
+    # find main feature (expected size)
+    main_feature_track : Track = makemkv_find_main_feature(job)
+
     #
     # dispatch makemkv commands for drive mode
     #
     
     # route to ripping functions.
     if job.config.MAINFEATURE:                 
-        process_main_feature(job, rawpath)
+        process_main_feature(job, rawpath, main_feature_track)
 
     # Run if mode is manual, user selects tracks
     elif mode == 'manual':  
@@ -708,6 +724,9 @@ def makemkv_mkv(job : Job, rawpath : str):
     # confirm processed tracks ripped and saved successfully
     for track in job.tracks:
         confirm_track_saved(track, rawpath)
+
+    # find main feature (stored size, post rip)
+    makemkv_find_main_feature(job)
 
 
 def makemkv(job : Job, rip_info : dict):
@@ -988,18 +1007,13 @@ def process_manual_tracks(job : Job, rawpath : str):
 
         raise utils.RipperException("Manual mode: Timed out waiting for user input")
 
-def process_main_feature(job : Job, rawpath : str):
-    # Filesize first: extras can have more chapters than the film (#1832)
-    logging.info("Trying to find mainfeature (sorting by filesize desc, chapters desc, track_number asc)")
-    track = Track.query.filter_by(job_id=job.job_id).order_by(
-        Track.filesize.desc(), Track.chapters.desc(), Track.track_number.asc()).first()
-
+def process_main_feature(job : Job, rawpath : str, track : Optional[Track] = None):
     if track is None:
         logging.warning("No tracks found for job #%s; skipping mainfeature rip.", job.job_id,)
         raise utils.RipperException("MakeMKV found no titles to rip (MAINFEATURE is enabled)")
-    else:
-        logging.info( f"Processing track #{track.track_number} as mainfeature. "f"Length is {track.length}s")
-        process_single_track(job, track, rawpath)
+
+    logging.info( f"Processing track #{track.track_number} as mainfeature. "f"Length is {track.length}s")
+    process_single_track(job, track, rawpath)
 
 def create_makemkv_cmd(job : Job, rawpath : str, track_number : Optional[int] = None):
     cmd = ["mkv"]

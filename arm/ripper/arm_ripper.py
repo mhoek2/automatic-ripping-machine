@@ -433,12 +433,14 @@ def __match_file_to_track( file : str, tracks : list[Track] ) -> Optional[Track]
 
 def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : list[Track] ) -> bool:
     """
-    Only ran if job is a movie - find the largest file use it as mainfeature\n
-    Move everything else to extras folder\n
-    If mainfeature is enabled skip moving everything but the main file\n
+    Only runs if the job is a movie.
+    Move the main feature into the main folder and everything else into extras.
+    If MAINFEATURE is enabled, skip moving everything except the main feature.
+
     :param files: os.listdir(RAW_PATH)
     :param job: Current job
-    :param raw_path: RAW_PATH of ripped mkv files (mkvoutpath)
+    :param raw_path: RAW_PATH of ripped MKV files (mkvoutpath)
+    :param tracks: Tracks associated with the current job
     :return bool: False if any file could not be moved
     """
     
@@ -446,21 +448,27 @@ def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : 
         logging.error(f"No files found in {raw_path}. Nothing to move; keeping source files.")
         return False
 
-    largest_file_name = utils.find_largest_file(files, raw_path)
-
-    if not largest_file_name:
-        logging.error(f"Unable to determine largest file in {raw_path}.")
+    # finding largest file happens after ripping completes/confirms now
+    if not any(track.main_feature for track in tracks):
+        logging.error(f"Unable to determine main feature for job #{job.job_id}.")
         return False
 
-    logging.debug(f"Videotype: {job.video_type}")
-    logging.debug("Finding largest file")
-    logging.debug(f"Largest file is: {largest_file_name}")
+    # use old find largest file method: 
+    # largest_file_name = utils.find_largest_file(files, raw_path)
 
+    # if not largest_file_name:
+    #     logging.error(f"Unable to determine largest file in {raw_path}.")
+    #     return False
+
+    # logging.debug(f"Videotype: {job.video_type}")
+    # logging.debug("Finding largest file")
+    # logging.debug(f"Largest file is: {largest_file_name}")
+
+    # temp_path = os.path.join(raw_path, largest_file_name)
+    # if os.stat(temp_path).st_size <= 1:  # sanity check for filesize
+    #     logging.info(f"{raw_path} is empty or very small size. - Folder size: {os.stat(temp_path).st_size}")
+    
     all_moved = True
-    temp_path = os.path.join(raw_path, largest_file_name)
-    if os.stat(temp_path).st_size <= 1:  # sanity check for filesize
-        logging.info(f"{raw_path} is empty or very small size. - Folder size: {os.stat(temp_path).st_size}")
-
     for file in files:
         # try to match it to a track
         track : Track = __match_file_to_track(file, tracks)
@@ -470,7 +478,9 @@ def skip_transcode_movie(files : list[str], job : Job, raw_path : str, tracks : 
             continue
 
         # move largest file into main folder
-        if file == largest_file_name:
+        # if file == largest_file_name:
+        #     all_moved &= utils.move_files(raw_path, file, job, True, track)
+        if track and track.main_feature:
             all_moved &= utils.move_files(raw_path, file, job, True, track)
 
         # move others into extras folder
