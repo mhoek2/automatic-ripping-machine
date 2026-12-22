@@ -66,6 +66,14 @@ export const JobStateGroup = Object.freeze({
     STUDIO: new Set([
         JobState.STUDIO,
     ]),
+    STUDIO_EXPIRED: new Set([
+        // better solution is add dedicated stop time for studio
+        JobState.SUCCESS,
+        JobState.FAILURE,
+        JobState.TRANSCODE_ACTIVE,
+        JobState.TRANSCODE_WAITING,
+        JobState.POSTPROCESSING_MOVING,
+    ]),
 
     TRANSCODING: new Set([
         JobState.TRANSCODE_ACTIVE,

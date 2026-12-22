@@ -1,28 +1,23 @@
 import { ARM } from '../modal.js';
-import { JobState, safe_bool } from '../../common.js';
-import { getJobIds } from '../../jobs/job.js';
+import { JobState, JobStateGroup, safe_bool, } from '../../common.js';
+import { getJobIds, getManualStudioTimeRemaining, allowStudioEditing } from '../../jobs/job.js';
 import { formatTrackLength } from '../../time.js';
 
 ARM.modal.jobs = ARM.modal.jobs || {};
 ARM.modal.jobs.details = ARM.modal.jobs.details || {};
 
 ARM.modal.jobs.details.studio = {
-	job_id			: null,
+    inited          : false,
 	merge_groups	: [],
 	next_group_id	: 1,
 
-	init(job, root) {
+	init(job) {
 		const _studio = ARM.modal.jobs.details.studio;
-		const _modal = ARM.modal.jobs.details;
-		const jobId = getJobIds(job).jobId;
 
-		if (_studio.job_id === jobId) return;
+		if (_studio.inited) return;
 
-		_studio.job_id = jobId;
-		_studio.merge_groups = [];
-		_studio.next_group_id = 1;
-
-		const mainFeature = (job.tracks || []).find(t => t.main_feature);
+		_studio.merge_groups 	= [];
+		_studio.next_group_id 	= 1;
 
 		// load from studio meta stored on job object
 		if (job.studio_meta?.merge_groups?.length) {
@@ -43,10 +38,24 @@ ARM.modal.jobs.details.studio = {
 				tracks: mainFeature ? [String(mainFeature.track_id)] : []
 			});
 		}
+
+		_studio.inited = true;
 	},
 
-	render(job, root) {
+    de_init() {
+  		const _studio = ARM.modal.jobs.details.studio;
+
+		_studio.inited = false;
+    },
+
+	render(root) {
 		const _studio = ARM.modal.jobs.details.studio;
+
+		const job = ARM.modal.jobs.details.getJob();
+		if (!job) return console.error('no job defined in studio modal');
+
+        if (!_studio.inited)
+            _studio.init(job);
 
 		const modal = $(root);
 		const tracks = job.tracks || [];
@@ -102,6 +111,7 @@ ARM.modal.jobs.details.studio = {
 				const row = $('<div>').addClass('studio-group').attr('data-group-id', group.id);
 				const trackList = $('<div>').addClass('studio-group-tracks');
 
+
 				// header
 				const header = $('<div>').addClass('studio-group-header').append(
 					$('<span>').addClass('studio-group-title').text(
@@ -132,8 +142,8 @@ ARM.modal.jobs.details.studio = {
 
 				container.append(row);
 
-				// only allow editing when studio_start is false
-				if (!safe_bool(job.studio_start))
+				// only allow sortable when in edit mode
+				if (allowStudioEditing(job))
 				{
 					const groupElement = trackList[0];
 					if (Sortable.get(groupElement)) Sortable.get(groupElement).destroy();
@@ -173,22 +183,24 @@ ARM.modal.jobs.details.studio = {
 
 		function renderToolbar() {
 			section.find('.studio-toolbar').remove();
+        
+			const disabled = !allowStudioEditing(job);
 
 			const toolbar = $('<div>').addClass('studio-toolbar').append(
 				$('<div>').addClass('studio-toolbar-title').text(`Merge groups (${groups.length})`),
-				
+
 				$('<div>').addClass('studio-toolbar-actions').append(
 					$('<button>', {
 						type	: 'button',
 						class	: 'arm-button arm-button-secondary',
 						html	: '<i class="fa-solid fa-plus"></i> Add group',
-						disabled: safe_bool(job.studio_start)
+						disabled: disabled
 					}).on('click', () => addGroup()),
 					$('<button>', {
 						type	: 'button',
 						class	: 'arm-button arm-button-ghost',
 						html	: '<i class="fa-solid fa-eraser"></i> Clear',
-						disabled: safe_bool(job.studio_start)
+						disabled: disabled
 					}).on('click', () => {
 						groups.splice(0);
 						renderGroups();
@@ -199,20 +211,41 @@ ARM.modal.jobs.details.studio = {
 			container.before(toolbar);
 		}
 
+		// in studio mode or received use input and finished
 		if (job_status === JobState.STUDIO || safe_bool(job.studio_start))
+		{
 			section.removeClass('hidden');
+			renderToolbar();
+			renderGroups();
+		}
+
+		// skipped or forgotten
 		else {
-			section.addClass('hidden');
+			// cannot usee getManualStudioTimeRemaining.expired here,
+			// becuase job continues, and updates 'job.stop_time' again. 
+			// 'job.stop_time' is multi purpose
+			//if( safe_bool(job.config?.STUDIO_MODE) && getManualStudioTimeRemaining(job).expired){
+			if (safe_bool(job.config?.STUDIO_MODE) && !safe_bool(job.studio_start) &&
+    			JobStateGroup.STUDIO_EXPIRED.has(job.status)) 
+			{
+
+				container.html($('<div>', {
+					class   : 'flash-alert no-anim flash-danger',
+					html    : '<i class="fa-solid fa-triangle-exclamation"></i> Waiting for manual studio input expired!'
+				}));
+				section.removeClass('hidden');
+			}
+			else
+				section.addClass('hidden');
+
 			return;
 		}
 
-		renderToolbar();
-		renderGroups();
-
-		if (safe_bool(job.studio_start))
+		if (!allowStudioEditing(job))
 			return;
 
 		// actions
+		// bad, adding handler every render() call
 		$('<button>', {
 			type        : 'button',
 			class       : 'arm-button arm-button-primary track-start',

@@ -26,6 +26,7 @@
 
 #jobs_details_modal .arm-modal-body {
     padding: 0 !important;
+	padding-bottom: 6em !important;
     background: var(--color-surface);
 }
 

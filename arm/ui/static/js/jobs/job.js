@@ -44,6 +44,17 @@ export function getRipperName(job, ids) {
     return job.ripper || (ids.local ? 'Local' : '');
 }
 
+export function allowStudioEditing(job) {
+	if (!__is_authenticated_simple())
+		return false;
+
+	if (!job) {console.error('no job defined in studio modal'); return false};
+
+	const job_status = job.status.toLowerCase();
+
+	return job_status === JobState.STUDIO && !safe_bool(job.studio_start);
+}
+
 export function posterCheck(job) {
     if (typeof job.poster_url === 'undefined')
         return '';
@@ -342,7 +353,7 @@ export function renderTracks(job, root) {
     if (manual_trackselect_time_remaining.expired && job.manual_trackselect_enabled)
         $('<div>', {
             class   : 'flash-alert flash-danger',
-            html    : '<i class="fa-solid fa-triangle-exclamation"></i> Waiting for manual input expired!'
+            html    : '<i class="fa-solid fa-triangle-exclamation"></i> Waiting for manual track select input expired!'
         }).appendTo(container);
 
     else if (manual_trackselect_enabled) {
@@ -379,12 +390,11 @@ export function renderTracks(job, root) {
 
     // studio
     const tracksElement = container[0];
-    const studioEnabled = job_status === JobState.STUDIO && !safe_bool(job.studio_start);
 
     if (Sortable.get(tracksElement))
         Sortable.get(tracksElement).destroy();
 
-    if (studioEnabled) {
+    if (allowStudioEditing(job)) {
         new Sortable(tracksElement, {
             group: { name: 'studio', pull: 'clone', put: false },
             sort: false,

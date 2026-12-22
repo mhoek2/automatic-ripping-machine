@@ -21,6 +21,10 @@
     animation: flash-in .25s ease-out;
 }
 
+.flash-alert.no-anim {
+    animation: none !important;
+}
+
 .flash-success {
     --flash-color: #16a34a;
 }

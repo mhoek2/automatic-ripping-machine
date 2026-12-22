@@ -34,7 +34,7 @@ def get_unseen_notifications():
 
 def serialize_job_results(jobs : list[Job]):
     """Serialize jobs using the same format as the existing JSON API."""
-    from arm.ripper.arm_ripper import detect_visual_media_rip_method # for now
+    from arm.ripper.arm_ripper import detect_visual_media_rip_method, describe_visual_media_rip_method # for now
 
     job_results = {}
 
@@ -68,7 +68,12 @@ def serialize_job_results(jobs : list[Job]):
 			for track in tracks
 		]
 
-        result['rip_info'] = detect_visual_media_rip_method(job)
+        rip_info = detect_visual_media_rip_method(job)
+        result["rip_info"] = {
+            **rip_info,
+            "description"   : describe_visual_media_rip_method(job, rip_info)
+        }
+
         result['manual_trackselect_enabled'] = (
             job.manual_mode
             and job.status == JobState.VIDEO_WAITING

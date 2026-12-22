@@ -18,34 +18,47 @@ from arm.ui import app, db, constants  # noqa E402
 from arm.models.job import Job, JobState  # noqa E402
 from arm.models.track import Track, TrackState  # noqa E402
 
-def log_visual_media_rip_method(rip_info : dict) -> None:
-    """Log the selected visual media processing pipeline."""
-
-    logging.info("************* Visual Media Processing Plan *************")
+def describe_visual_media_rip_method(job: Job, rip_info: dict) -> dict:
+    transcoder = "FFmpeg" if job.config.USE_FFMPEG else "HandBrake"
 
     # Ripping
     if rip_info["ripper"] == "makemkv":
-        if rip_info["method"] == "backup":
-            logging.info("Ripping:     MakeMKV creates a decrypted disc backup")
-        else:
-            logging.info("Ripping:     MakeMKV extracts individual MKV files")
+        ripping = (
+            "MakeMKV creates a decrypted backup."
+            if rip_info["method"] == "backup"
+            else 
+            "MakeMKV extracts individual MKV files."
+        )
     else:
-        logging.info("Ripping:     MakeMKV is skipped, Handbrake/FFmpeg is used to rip")
-        
+        ripping = f"MakeMKV is skipped; {transcoder} reads directly from the disc."
+
     # Transcoding
-    if rip_info["transcode"] is None:
-        logging.info("Transcoding: Disabled")
-        
-    elif rip_info["transcode"] == "mkv":
-        logging.info("Transcoding: HandBrake/FFmpeg processes individual MKV files")
+    source = rip_info["method"]
 
-    elif rip_info["method"] in ("disc", "backup"):
-        source = "disc" if rip_info["method"] == "disc" else "backup"
-        if rip_info["transcode"] == "main_feature":
-            logging.info(f"Transcoding: HandBrake/FFmpeg reads from {source} (main feature)")
-        else:
-            logging.info(f"Transcoding: HandBrake/FFmpeg reads from {source} (all eligible titles)")
+    transcoding = {
+        None: "Transcoding skipped; ripping output is retained.",
+        "mkv": f"{transcoder} processes individual MKV files.",
+        "main_feature": (
+            f"{transcoder} reads from {source} (main feature)."
+            if source in ("disc", "backup") else f"{transcoder} processes only the main feature."
+        ),
+        "all": (
+            f"{transcoder} reads from {source} (all eligible titles)."
+            if source in ("disc", "backup") else f"{transcoder} processes all eligible titles."
+        ),
+    }.get(rip_info["transcode"], "Unknown transcoding method.")
 
+    return {
+        "ripping"       : ripping,
+        "transcoding"   : transcoding,
+    }
+
+def log_visual_media_rip_method(job : Job, rip_info: dict) -> None:
+    description = describe_visual_media_rip_method(job, rip_info)
+
+    logging.info("************* Visual Media Processing Plan *************")
+    logging.info(f"Ripping:     {description['ripping']}")
+    logging.info(f"Transcoding: {description['transcoding']}")
     logging.info("*********************************************************")
     
 def detect_visual_media_rip_method(job : Job, protection : bool = False) -> dict:
@@ -152,7 +165,7 @@ def update_visual_media_rip_method(job: Job, rip_info: dict, protection: bool = 
 
     if re_evaluate_rip_info != rip_info:
         logging.info("Visual media processing plan changed:")
-        log_visual_media_rip_method(re_evaluate_rip_info)
+        log_visual_media_rip_method(job, re_evaluate_rip_info)
         return re_evaluate_rip_info
 
     return rip_info
@@ -203,7 +216,7 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
 
     # detect rip method
     rip_info = detect_visual_media_rip_method(job, protection)
-    log_visual_media_rip_method(rip_info)
+    log_visual_media_rip_method(job, rip_info)
 
     transcode_in_path = str(job.devpath)
 

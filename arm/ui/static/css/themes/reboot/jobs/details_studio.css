@@ -1,3 +1,7 @@
+#jobs_details_modal #studio {
+    margin-bottom: 1em;
+}
+
 #jobs_details_modal .studio-wrapper {
     display: flex;
     flex-direction: column;
