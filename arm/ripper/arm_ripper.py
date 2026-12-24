@@ -19,7 +19,7 @@ from arm.models.job import Job, JobState  # noqa E402
 from arm.models.track import Track, TrackState  # noqa E402
 
 def describe_visual_media_rip_method(job: Job, rip_info: dict) -> dict:
-    transcoder = "FFmpeg" if job.config.USE_FFMPEG else "HandBrake"
+    _transcoder_bin = rip_info["transcoder"]["bin"]
 
     # Ripping
     if rip_info["ripper"] == "makemkv":
@@ -30,23 +30,23 @@ def describe_visual_media_rip_method(job: Job, rip_info: dict) -> dict:
             "MakeMKV extracts individual MKV files."
         )
     else:
-        ripping = f"MakeMKV is skipped; {transcoder} reads directly from the disc."
+        ripping = f"MakeMKV is skipped; {_transcoder_bin} reads directly from the disc."
 
     # Transcoding
     source = rip_info["method"]
 
     transcoding = {
         None: "Transcoding skipped; ripping output is retained.",
-        "mkv": f"{transcoder} processes individual MKV files.",
+        "mkv": f"{_transcoder_bin} processes individual MKV files.",
         "main_feature": (
-            f"{transcoder} reads from {source} (main feature)."
-            if source in ("disc", "backup") else f"{transcoder} processes only the main feature."
+            f"{_transcoder_bin} reads from {source} (main feature)."
+            if source in ("disc", "backup") else f"{_transcoder_bin} processes only the main feature."
         ),
         "all": (
-            f"{transcoder} reads from {source} (all eligible titles)."
-            if source in ("disc", "backup") else f"{transcoder} processes all eligible titles."
+            f"{_transcoder_bin} reads from {source} (all eligible titles)."
+            if source in ("disc", "backup") else f"{_transcoder_bin} processes all eligible titles."
         ),
-    }.get(rip_info["transcode"], "Unknown transcoding method.")
+    }.get(rip_info["transcoder"]["method"], "Unknown transcoding method.")
 
     return {
         "ripping"       : ripping,
@@ -141,22 +141,25 @@ def detect_visual_media_rip_method(job : Job, protection : bool = False) -> dict
     # "all"             - Transcode all eligible titles from a disc or backup.
     #
     if job.config.SKIP_TRANSCODE:
-        transcode = None
+        transcode_method = None
     elif rip_info["method"] == "mkv" and job.config.RIPMETHOD == "mkv":
-        transcode = "mkv"
+        transcode_method = "mkv"
     # the condition above may have a flaw:
     # DVD + backup_dvd: rips using makemkv, sets out_path=rawpath, then transcoder:all will retry to rip from disk?
     # Maybe "backup_dvd" should use "mkv" transode method too?
     # "backup_dvd" is inteded fr bluray only, yet regular dvd also uses the setting .. 
     #elif rip_info["method"] == "mkv" and job.config.RIPMETHOD in ("mkv", "backup_dvd"):  
-    #    transcode = "mkv"
+    #    transcode_method = "mkv"
     elif job.video_type == "movie" and job.config.MAINFEATURE and job.hasnicetitle:
-        transcode = "main_feature"
+        transcode_method = "main_feature"
     else:
-        transcode = "all"
+        transcode_method = "all"
 
-    rip_info["transcode"] = transcode
-    
+    rip_info["transcoder"] = {
+        "bin"       : ("ffmpeg" if job.config.USE_FFMPEG else "handbrake") if transcode_method else None,
+        "method"    : transcode_method
+    }
+
     rip_info["studio"] = None if not job.config.STUDIO_MODE else "ffmpeg"
 
     return rip_info
@@ -253,7 +256,7 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
     # "mkv"             - Process individual MKV files ripped by MakeMKV. (above)
     # "main_feature"    - Transcode only the main feature from a disc or backup.
     # "all"             - Transcode all eligible titles from a disc or backup.
-    if rip_info["transcode"] is not None:
+    if rip_info["transcoder"]["method"] is not None:
         start_transcode(job, rip_info, logfile, transcode_in_path, transcode_out_path, protection)
     else:
         # If ripped with MakeMKV remove the 'out' folder and set the raw as the output
@@ -344,7 +347,7 @@ def start_transcode(job : Job, rip_info : dict, logfile : str, raw_in_path : str
     _job_update_status(job, JobState.TRANSCODE_ACTIVE)
 
     finished : bool = False
-    
+
     transcoders = {
         "ffmpeg": {
             "mkv"           : ffmpeg.ffmpeg_mkv,
@@ -357,21 +360,22 @@ def start_transcode(job : Job, rip_info : dict, logfile : str, raw_in_path : str
             "all"           : handbrake.handbrake_all,          # source: disc or backup
         },
     }
-    transcoder_type = "ffmpeg" if job.config.USE_FFMPEG else "handbrake"
-    transcoder = transcoders[transcoder_type]
+
+    _transcoder_bin = rip_info["transcoder"]["bin"]
+    transcoder = transcoders[_transcoder_bin]
 
     # Select the transcoding method:
     # "mkv"             - Process individual MKV files ripped by MakeMKV.
     # "main_feature"    - Transcode only the main feature from a disc or backup.
     # "all"             - Transcode all eligible titles from a disc or backup.
-    method = rip_info["transcode"]
+    _transcoder_method = rip_info["transcoder"]["method"]
 
-    logging.info(f"************* Starting Transcode With {transcoder_type.upper()} *************")
-    logging.debug(f"{transcoder_type}_{method}: {raw_in_path}, {transcode_out_path}, {logfile}")
+    logging.info(f"************* Starting Transcode With {_transcoder_bin.upper()} *************")
+    logging.debug(f"{_transcoder_bin}_{_transcoder_method}: {raw_in_path}, {transcode_out_path}, {logfile}")
 
     # dispatch
-    transcoder[method](raw_in_path, transcode_out_path, logfile, job)
-    logging.info(f"************* Finished Transcode With {transcoder_type.upper()} *************")
+    transcoder[_transcoder_method](raw_in_path, transcode_out_path, logfile, job)
+    logging.info(f"************* Finished Transcode With {_transcoder_bin.upper()} *************")
     
     finished = True
     db.session.commit()

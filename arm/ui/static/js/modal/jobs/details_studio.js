@@ -225,7 +225,7 @@ ARM.modal.jobs.details.studio = {
 			// becuase job continues, and updates 'job.stop_time' again. 
 			// 'job.stop_time' is multi purpose
 			//if( safe_bool(job.config?.STUDIO_MODE) && getManualStudioTimeRemaining(job).expired){
-			if (safe_bool(job.config?.STUDIO_MODE) && !safe_bool(job.studio_start) &&
+			if (job.rip_info.studio && !safe_bool(job.studio_start) &&
     			JobStateGroup.STUDIO_EXPIRED.has(job.status)) 
 			{
 

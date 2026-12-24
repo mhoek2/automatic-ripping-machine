@@ -255,13 +255,19 @@ class Feeder:
         self.rip_info = arm_ripper.update_visual_media_rip_method(self.job, self.rip_info, protection=False)
 
     def stage_transcode_waiting(self, duration : float ) -> None:
+        if self.rip_info["transcoder"]["method"] is None:
+            return
+ 
         logging.info("ARM: Waiting for transcoding slot")
 
         time.sleep(duration)
 
     def stage_transcoding(self, duration : float ) -> None:
-        if self.rip_info["transcode"] is not None:
+        if self.rip_info["transcoder"]["method"] is not None:
             arm_ripper.start_transcode(self.job, self.rip_info, self.log_file, self.transcode_in_path, self.transcode_out_path, protection=False)
+
+            time.sleep(duration)
+
         else:
             # If ripped with MakeMKV remove the 'out' folder and set the raw as the output
             if self.rip_info["ripper"] == "makemkv":
@@ -269,19 +275,11 @@ class Feeder:
                 utils.delete_job_files([self.transcode_out_path])
                 self.transcode_out_path = self.transcode_in_path
 
-        time.sleep(duration)
- 
     def stage_studio(self, duration : float) -> None:        
         # studio mode. Eg, allowing to merge tracks post rip/transcode
         studio.start_studio_mode(self.job, self.rip_info, self.log_file, self.transcode_out_path)
 
     def stage_postprocessing(self, duration : float ) -> None:
-        # If ripped with MakeMKV remove the 'out' folder and set the raw as the output
-        if self.rip_info["transcode"] is None and self.rip_info["ripper"] == "makemkv":
-            logging.info("Transcoding disabled and MakeMKV was used; keeping raw output")
-            utils.delete_job_files([self.transcode_out_path])
-            self.transcode_out_path = self.transcode_in_path
-
         # Update final path if user has set a custom/manual title
         logging.info(f"Job title status: [{self.job.title_manual}]")
         if self.job.title_manual:
@@ -565,23 +563,24 @@ class Feeder:
                 logging.info("Database cleared.")
                 return
 
-            # create job and simulate till requested state
-            target_state            = self.FEEDER_SCENARIOS[self.command]
-            self.status             = JobState.IDLE
-            self.populate()
-            
-            final_outcome           = JobState.FAILURE if self.command == "fail" else JobState.SUCCESS
-            stop_state              = None if self.command in ("success", "completed", "fail") else target_state
-
-            # sanity checks for job
-            self.job : Job = db.session.get(Job, self.drive.job_id_current)
-            if not self.job:
-                logging.info(f"Job ID {self.drive.job_id_current} not found.")
-                return
-            
-            self.config = Config.query.filter_by(job_id=self.job.job_id).first()
-    
             try:
+                # create job and simulate till requested state
+                target_state            = self.FEEDER_SCENARIOS[self.command]
+                self.status             = JobState.IDLE
+                self.populate()
+                
+                final_outcome           = JobState.FAILURE if self.command == "fail" else JobState.SUCCESS
+                stop_state              = None if self.command in ("success", "completed", "fail") else target_state
+
+                # sanity checks for job
+                self.job : Job = db.session.get(Job, self.drive.job_id_current)
+                if not self.job:
+                    logging.info(f"Job ID {self.drive.job_id_current} not found.")
+                    return
+                
+                self.config = Config.query.filter_by(job_id=self.job.job_id).first()
+        
+            
                 self.run_simulation(30, final_outcome, stop_state)   
 
             except Exception as error:

@@ -476,7 +476,7 @@ export function renderJobActions(job, ids, authenticated) {
     // job has finished, failed or succesfull
     if (JobStateGroup.FINISHED.has(job.status)) {
         actions += `
-            <button class="icon-button danger" type="button"
+            <button class="arm-button arm-button-icon arm-button-danger arm-button-outline" type="button"
                 data-modal="confirm"
                 data-type="delete"
                 data-jobid="${job.job_id}"
@@ -491,7 +491,7 @@ export function renderJobActions(job, ids, authenticated) {
     else {
         actions += `
             <div class="job-actions${hidden}">
-                <button class="icon-button danger" type="button"
+                <button class="arm-button arm-button-icon arm-button-danger arm-button-outline" type="button"
                     data-modal="confirm"
                     data-type="abandon"
                     data-jobid="${job.job_id}"
@@ -504,7 +504,7 @@ export function renderJobActions(job, ids, authenticated) {
 
     // view log
     actions += `
-			<a class="icon-button"
+			<a class="arm-button arm-button-icon"
                 target="_blank",
 				href="logs?logfile=${job.logfile}&mode=tail"
 				data-tooltip="View Log">
@@ -517,13 +517,13 @@ export function renderJobActions(job, ids, authenticated) {
         && !JobStateGroup.FINISHED.has(job.status) && job.video_type !== 'Music')
     {
 		actions += `
-			<a class="icon-button"
+			<a class="arm-button arm-button-icon"
 				href="titlesearch?job_id=${ids.jobId}"
 				data-tooltip="Title Search">
 				<i class="fa-solid fa-magnifying-glass"></i>
 			</a>
 
-			<a class="icon-button"
+			<a class="arm-button arm-button-icon"
 				href="customTitle?job_id=${ids.jobId}"
 				data-tooltip="Custom Title">
 				<i class="fa-regular fa-pen-to-square"></i>
@@ -533,7 +533,7 @@ export function renderJobActions(job, ids, authenticated) {
     // settings and misc
 	actions += `
 			<details class="job-actions-menu">
-				<summary class="icon-button"
+				<summary class="arm-button arm-button-icon"
 					aria-label="More actions"
 					title="More actions">
 					<i class="fa-solid fa-ellipsis"></i>

@@ -87,7 +87,8 @@ ARM.modal.jobs.details.pipeline = {
         if (!rip) return '';
 
         const backup        = rip.method === 'backup';
-        const skipTranscode = rip.transcode === null;
+        const skipTranscode = rip.transcoder?.method === null;
+        const skipStudio    = rip.studio === null;
 
         const activeNodes = new Set(['disc', 'disc_type']);
         const activeEdges = new Set();
@@ -130,9 +131,9 @@ ARM.modal.jobs.details.pipeline = {
         if (skipTranscode) {
             activate('transcode', 'retain');
         } else {
-            const target = rip.transcode === 'mkv'
+            const target = rip.transcoder.method === 'mkv'
                 ? 'transcode_mkv'
-                : rip.transcode === 'main_feature'
+                : rip.transcoder.method === 'main_feature'
                     ? 'transcode_main'
                     : 'transcode_all';
             activate('transcode', target);
@@ -306,7 +307,7 @@ ARM.modal.jobs.details.pipeline = {
         const failed        = status === JobState.FAILURE;
         const successful    = status === JobState.SUCCESS;
 
-        const skipTranscode = job.rip_info?.transcode === null;
+        const skipTranscode = job.rip_info?.transcoder.method === null;
         const skipStudio    = job.rip_info?.studio === null;
 
         // manual mode only available using MakeMKV as ripper.
