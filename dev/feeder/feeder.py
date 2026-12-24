@@ -35,6 +35,7 @@ class Feeder:
         {"state": JobState.VIDEO_RIPPING,           "name": "Ripping with MakeMKV",       "weight": 0.75, "function": "stage_ripping"},
         {"state": JobState.TRANSCODE_WAITING,       "name": "Waiting for Transcoding",    "weight": 0.05, "function": "stage_transcode_waiting"},
         {"state": JobState.TRANSCODE_ACTIVE,        "name": "Transcoding with HandBrake", "weight": 0.2,  "function": "stage_transcoding"},
+        {"state": JobState.STUDIO,                  "name": "Studio",                     "weight": 0.5,  "function": "stage_studio"},
         {"state": JobState.POSTPROCESSING_MOVING,   "name": "Moving Files & Finishing",   "weight": 0.1,  "function": "stage_postprocessing"},
     ]
 
@@ -131,7 +132,7 @@ class Feeder:
 
     def stage_reading_disc_info(self, duration : float ) -> None:
         self.rip_info = arm_ripper.detect_visual_media_rip_method(self.job, protection=False)
-        arm_ripper.log_visual_media_rip_method(self.rip_info)
+        arm_ripper.log_visual_media_rip_method(self.job, self.rip_info)
 
         time.sleep(3.0)
         
@@ -217,12 +218,6 @@ class Feeder:
         if self.config.NOTIFY_RIP:
             self._job_notificaton(self.job, f"{self.job.title} {constants.RIPPING_COMPLETE}")
 
-    def stage_studio(self, duration : float) -> None:
-        logging.info(f"Studio mode: [{self.job.config.STUDIO_MODE}]")
-        
-        # studio mode. Eg, allowing to merge tracks post rip
-        studio.start_studio_mode(self.job, self.log_file, self.transcode_in_path, self.transcode_out_path)
-
     def stage_ripping(self, duration : float ) -> None:        
         if self.rip_info["ripper"] == "makemkv":
             logging.info("************* Ripping disc with MakeMKV (simulate) *************")
@@ -256,9 +251,6 @@ class Feeder:
         else:
             self.__process_tracks(duration)
 
-        # studio mode
-        self.stage_studio(duration)
-
         # Re-evaluate the processing plan in case settings changed
         self.rip_info = arm_ripper.update_visual_media_rip_method(self.job, self.rip_info, protection=False)
 
@@ -268,11 +260,20 @@ class Feeder:
         time.sleep(duration)
 
     def stage_transcoding(self, duration : float ) -> None:
-        logging.info("HandBrake: Reading source")
+        if self.rip_info["transcode"] is not None:
+            arm_ripper.start_transcode(self.job, self.rip_info, self.log_file, self.transcode_in_path, self.transcode_out_path, protection=False)
+        else:
+            # If ripped with MakeMKV remove the 'out' folder and set the raw as the output
+            if self.rip_info["ripper"] == "makemkv":
+                logging.info("Transcoding is disabled and MakeMKV was used; keeping raw output")
+                utils.delete_job_files([self.transcode_out_path])
+                self.transcode_out_path = self.transcode_in_path
 
-        arm_ripper.start_transcode(self.job, self.rip_info, self.log_file, self.transcode_in_path, self.transcode_out_path, protection=False)
-        
         time.sleep(duration)
+ 
+    def stage_studio(self, duration : float) -> None:        
+        # studio mode. Eg, allowing to merge tracks post rip/transcode
+        studio.start_studio_mode(self.job, self.rip_info, self.log_file, self.transcode_out_path)
 
     def stage_postprocessing(self, duration : float ) -> None:
         # If ripped with MakeMKV remove the 'out' folder and set the raw as the output
@@ -538,11 +539,7 @@ class Feeder:
 
         logging.info(f"[{datetime.now().strftime('%H:%M:%S')}] Starting simulation for: {self.job.title} [{total_duration_seconds}s total duration]")
         
-        for stage in self.SIMULATION_STAGES:
-            if self.rip_info and self.rip_info["transcode"] is None and JobState(stage["state"]) in JobStateGroup.TRANSCODING:
-                logging.info("Transcoding is disabled, skipping transcode")
-                continue
-                
+        for stage in self.SIMULATION_STAGES:                
             self.job.status = stage["state"]
             self.job.operation_stage = stage["name"]
             self.job.operation_progress = 0

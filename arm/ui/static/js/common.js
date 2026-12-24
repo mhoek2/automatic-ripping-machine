@@ -70,8 +70,6 @@ export const JobStateGroup = Object.freeze({
         // better solution is add dedicated stop time for studio
         JobState.SUCCESS,
         JobState.FAILURE,
-        JobState.TRANSCODE_ACTIVE,
-        JobState.TRANSCODE_WAITING,
         JobState.POSTPROCESSING_MOVING,
     ]),
 
@@ -90,8 +88,8 @@ export const JOB_PIPELINE_STAGES = [
     { status: [JobState.VIDEO_INFO_WAITING, JobState.VIDEO_INFO],       label: 'Disc Info',             icon: 'fa-compact-disc'   },
     { status: [JobState.VIDEO_WAITING],                                 label: 'Waiting for selection', icon: 'fa-clock'          },
     { status: [JobState.VIDEO_RIPPING],                                 label: 'Ripping',               icon: 'fa-download'       },
-    { status: [JobState.STUDIO],                                        label: 'Studio',                icon: 'fa-clapperboard'   },
     { status: [JobState.TRANSCODE_WAITING, JobState.TRANSCODE_ACTIVE],  label: 'Transcoding',           icon: 'fa-film'           },
+    { status: [JobState.STUDIO],                                        label: 'Studio',                icon: 'fa-clapperboard'   },
     { status: [JobState.POSTPROCESSING_MOVING],                         label: 'Moving',                icon: 'fa-upload'         },
     { status: [JobState.SUCCESS],                                       label: 'Finished',              icon: 'fa-flag-checkered' }
 ];

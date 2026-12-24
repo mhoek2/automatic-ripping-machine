@@ -110,13 +110,13 @@ def run_merge_cmd(cmd: list[str], job: Job, track: Track,
     if process.returncode != 0:
         raise subprocess.CalledProcessError(process.returncode, cmd)
     
-def start_merge_group(job: Job, tracks: list[Track], raw_in_path: str, out_path: str, 
+def start_merge_group(job: Job, tracks: list[Track], src_path: str, 
                       group_number: int, total_groups: int) -> None:
     main_track = next((track for track in tracks if track.main_feature), tracks[0])
-    main_file = os.path.join(raw_in_path, main_track.filename)
+    main_file = os.path.join(src_path, main_track.filename)
     temp_file = main_file + ".merge.mkv"
     
-    cmd, concat_file = create_merge_cmd(tracks, raw_in_path, temp_file)
+    cmd, concat_file = create_merge_cmd(tracks, src_path, temp_file)
 
     try:
         total_duration = sum(float(track.length or 0) for track in tracks)
@@ -132,7 +132,7 @@ def start_merge_group(job: Job, tracks: list[Track], raw_in_path: str, out_path:
 
         main_track.status = TrackState.TRACK_TRANSCODED
         main_track.length = total_duration
-        main_track.set_makemkv_filesize(raw_in_path)
+        main_track.set_makemkv_filesize(src_path)
         main_track.set_transcode_progress(100)
 
         # skip these now in transcoding and moving
@@ -148,7 +148,7 @@ def start_merge_group(job: Job, tracks: list[Track], raw_in_path: str, out_path:
             if os.path.exists(path):
                 os.remove(path)
 
-def process_merge_groups(job: Job, src_path : str, out_path : str) -> None:
+def process_merge_groups(job: Job, src_path : str) -> None:
     groups : list[dict] = (job.studio_meta or {}).get("merge_groups", [])
     tracks : dict[str, Track] = {str(track.track_id): track for track in job.tracks}
     
@@ -166,11 +166,10 @@ def process_merge_groups(job: Job, src_path : str, out_path : str) -> None:
 
         logging.info(f"Processing merge group [{group_id}] with {num_tracks} tracks")
 
-        start_merge_group(job, group_tracks, src_path, out_path, group_number, len(groups))
+        start_merge_group(job, group_tracks, src_path, group_number, len(groups))
 
-def start_studio_mode(job : Job, logfile : str, src_path : str, out_path : str) -> None:
-
-    if not job.config.STUDIO_MODE:
+def start_studio_mode(job : Job, rip_info : dict, logfile : str, src_path : str) -> None:
+    if not rip_info["studio"]:
         return
 
     logging.info("************* Studio mode waiting for input *************") 
@@ -192,7 +191,7 @@ def start_studio_mode(job : Job, logfile : str, src_path : str, out_path : str) 
         db.session.commit()
 
         # merge track feature
-        process_merge_groups(job, src_path, out_path)
+        process_merge_groups(job, src_path)
 
     else:
         # Notify user: no action was taken

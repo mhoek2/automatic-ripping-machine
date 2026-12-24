@@ -307,7 +307,7 @@ ARM.modal.jobs.details.pipeline = {
         const successful    = status === JobState.SUCCESS;
 
         const skipTranscode = job.rip_info?.transcode === null;
-        const skipStudio    = !safe_bool(job.config?.STUDIO_MODE);
+        const skipStudio    = job.rip_info?.studio === null;
 
         // manual mode only available using MakeMKV as ripper.
         const makemkv_mode = job.rip_info?.ripper === 'makemkv';

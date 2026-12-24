@@ -156,6 +156,8 @@ def detect_visual_media_rip_method(job : Job, protection : bool = False) -> dict
         transcode = "all"
 
     rip_info["transcode"] = transcode
+    
+    rip_info["studio"] = None if not job.config.STUDIO_MODE else "ffmpeg"
 
     return rip_info
 
@@ -244,11 +246,6 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
         # Re-evaluate the processing plan in case settings changed
         rip_info = update_visual_media_rip_method(job, rip_info, protection)
 
-        # studio mode. Eg, allowing to merge tracks post rip
-        studio.start_studio_mode(job, logfile, transcode_in_path, transcode_out_path)
-
-        # Re-evaluate the processing plan in case settings changed
-        rip_info = update_visual_media_rip_method(job, rip_info, protection)
     
     # --------------- HANDBRAKE/FFMPEG ---------------
     # Select the transcoding method:
@@ -259,16 +256,16 @@ def rip_visual_media(have_dupes : bool, job : Job, logfile : str, protection : b
     if rip_info["transcode"] is not None:
         start_transcode(job, rip_info, logfile, transcode_in_path, transcode_out_path, protection)
     else:
-        logging.info("Transcoding is disabled, skipping transcode")
+        # If ripped with MakeMKV remove the 'out' folder and set the raw as the output
+        if rip_info["ripper"] == "makemkv":
+            logging.info("Transcoding is disabled and MakeMKV was used; keeping raw output")
+            utils.delete_job_files([transcode_out_path])
+            transcode_out_path = transcode_in_path
+
+    # studio mode. Eg, allowing to merge tracks post rip/transcode
+    studio.start_studio_mode(job, rip_info, logfile, transcode_out_path)
 
     # --------------- POST PROCESSING ---------------
-    # If ripped with MakeMKV remove the 'out' folder and set the raw as the output
-    logging.debug(f"Transcode method: [{rip_info['transcode']}] and ripper: [{rip_info['ripper']}]")
-    if rip_info["transcode"] is None and rip_info["ripper"] == "makemkv":
-        logging.info("Transcoding disabled and MakeMKV was used; keeping raw output")
-        utils.delete_job_files([transcode_out_path])
-        transcode_out_path = transcode_in_path
-
     # Update final path if user has set a custom/manual title
     logging.debug(f"Job title status: [{job.title_manual}]")
     if job.title_manual:
