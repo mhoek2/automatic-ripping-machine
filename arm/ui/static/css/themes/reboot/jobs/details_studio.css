@@ -1,5 +1,8 @@
 #jobs_details_modal #studio {
     margin-bottom: 1em;
+    background: var(--color-surface-raised);
+    padding: 1em;
+    border-radius: 8px;
 }
 
 #jobs_details_modal .studio-wrapper {
@@ -156,4 +159,38 @@
 
 #studio .studio-group-tracks > .sortable-ghost > * {
     visibility: hidden;
+}
+
+/* status */
+#jobs_details_modal .studio-group .studio-group-status {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.35rem 0.6rem;
+    border: 1px solid var(--track-border);
+    border-radius: 999px;
+    background: var(--color-surface-raised);
+    color: var(--track-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: capitalize;
+    white-space: nowrap;
+}
+
+#jobs_details_modal .studio-group .studio-group-status.status-merged {
+    border-color: color-mix(in srgb, var(--color-success) 30%, transparent);
+    background: var(--color-success-bg);
+    color: var(--color-success);
+}
+
+#jobs_details_modal .studio-group .studio-group-status.status-fail {
+    border-color: color-mix(in srgb, var(--color-danger) 30%, transparent);
+    background: var(--color-danger-bg);
+    color: var(--color-danger);
+}
+
+#jobs_details_modal .studio-group .studio-group-status.status-waiting,
+#jobs_details_modal .studio-group .studio-group-status.status-skipped {
+    color: var(--color-text-muted);
 }

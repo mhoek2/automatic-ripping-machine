@@ -44,6 +44,10 @@ export function getRipperName(job, ids) {
     return job.ripper || (ids.local ? 'Local' : '');
 }
 
+export function hasStudioStarted(job) {
+    return safe_bool(job.studio_start)
+}
+
 export function allowStudioEditing(job) {
 	if (!__is_authenticated_simple())
 		return false;
@@ -52,7 +56,7 @@ export function allowStudioEditing(job) {
 
 	const job_status = job.status.toLowerCase();
 
-	return job_status === JobState.STUDIO && !safe_bool(job.studio_start);
+	return job_status === JobState.STUDIO && !hasStudioStarted(job);
 }
 
 export function posterCheck(job) {
@@ -85,34 +89,52 @@ export function jobHasProgress(job) {
         return true;
 
     // studio processing
-    if (job_status === JobState.STUDIO && safe_bool(job.studio_start) && job.operation_stage)
+    if (job_status === JobState.STUDIO && hasStudioStarted(job) && job.operation_stage)
         return true;
 
     return false;
 }
 
-export function getJobTrackTotalProgress(job) {
+export function getJobProgressCounter(job) {
     const job_status = job?.status.toLowerCase();
     const tracks = job.tracks || [];
+    const groups = job.studio_meta?.merge_groups || [];
 
-    let num_tracks_active = -1;
+    let num_active = -1;
+    let num_total = -1;
 
     switch (job_status) {
         case JobState.VIDEO_RIPPING:
-            num_tracks_active = tracks.filter(track => parseInt(track?.makemkv_progress) >= 0).length;
+            num_active  = tracks.filter(track => parseInt(track?.makemkv_progress) >= 0).length;
+            num_total   = tracks.filter(track => track?.process).length;
             break;
         case JobState.TRANSCODE_ACTIVE:
-            num_tracks_active = tracks.filter(track => parseInt(track?.transcode_progress) >= 0).length;
-            break;  
+            num_active  = tracks.filter(track => parseInt(track?.transcode_progress) >= 0).length;
+            num_total   = tracks.filter(track => track?.process).length;
+            break;
         case JobState.POSTPROCESSING_MOVING:
-            num_tracks_active = tracks.filter(track => parseInt(track?.move_progress) >= 0).length;
+            num_active  = tracks.filter(track => parseInt(track?.move_progress) >= 0).length;
+            num_total   = tracks.filter(track => track?.process).length;
+            break;
+        case JobState.STUDIO:
+            num_active  = groups.filter(group => group.progress >= 0).length;
+            num_total   = groups.length;
             break;
     }
 
     return {
-        'num_tracks'        : tracks.filter(track => track?.process).length,
-        'num_tracks_active' : num_tracks_active,
-    }
+        'num_total'  : num_total,
+        'num_active' : num_active,
+    };
+}
+
+export function getJobMergeGroupTotalProgress(job) {
+    const groups = job.studio_meta?.merge_groups || [];
+
+    return {
+        num_groups        : groups.length,
+        num_groups_active : groups.filter(group => group.progress >= 0).length,
+    };
 }
 
 export function getJobRetry(job) {
@@ -146,7 +168,7 @@ export function getStatusClass(job) {
     if (job_status === JobState.STUDIO) {
         status += ' status-manual-studio-';
 
-        if (safe_bool(job.studio_start))
+        if (hasStudioStarted(job))
             status += job.operation_stage ? 'process' : 'input-done'
 
         // waiting for user input
@@ -182,7 +204,7 @@ export function renderJobStatusBadge(job) {
     // studio
     if (job_status === JobState.STUDIO) {
         // waiting for ARM to pick up
-        if (safe_bool(job.studio_start) && !job.operation_stage)
+        if (hasStudioStarted(job) && !job.operation_stage)
             manual_info = 'Starting soon';
 
         // waiting for user input
@@ -410,7 +432,7 @@ export function renderProgress(job) {
     const job_status = job?.status.toLowerCase();
     const disc_info_retry = job_status === JobState.VIDEO_INFO && getJobRetry(job)?.state === 'pending'
 
-    const tracks_progress = getJobTrackTotalProgress(job);
+    const progress_counter = getJobProgressCounter(job);
 
     return `
         <div class="job-progress" data-job-status="${job_status}">
@@ -426,8 +448,8 @@ export function renderProgress(job) {
                 </div>
                 <div class="job-progress-meta">
                     <span id="_eta">
-                        ${ tracks_progress.num_tracks_active >= 0 ? `
-                            (${tracks_progress.num_tracks_active}/${tracks_progress.num_tracks})
+                        ${progress_counter.num_active >= 0 ? `
+                            (${progress_counter.num_active}/${progress_counter.num_total})
                         ` : ''} <!--ETA ${job.eta || 'Unknown'}-->
                     </span>
                     ${job_status === JobState.TRANSCODE_ACTIVE ? `

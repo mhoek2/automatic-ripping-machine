@@ -1,6 +1,6 @@
 import { ARM } from '../modal.js';
 import { JobState, JobStateGroup, safe_bool, } from '../../common.js';
-import { getJobIds, getManualStudioTimeRemaining, allowStudioEditing } from '../../jobs/job.js';
+import { getJobIds, getManualStudioTimeRemaining, allowStudioEditing, hasStudioStarted} from '../../jobs/job.js';
 import { formatTrackLength } from '../../time.js';
 
 ARM.modal.jobs = ARM.modal.jobs || {};
@@ -11,6 +11,10 @@ ARM.modal.jobs.details.studio = {
 	merge_groups	: [],
 	next_group_id	: 1,
 
+	getMeta(job) {
+		return job.studio_meta?.merge_groups || [];
+	},
+
 	init(job) {
 		const _studio = ARM.modal.jobs.details.studio;
 
@@ -20,13 +24,17 @@ ARM.modal.jobs.details.studio = {
 		_studio.next_group_id 	= 1;
 
 		// load from studio meta stored on job object
-		if (job.studio_meta?.merge_groups?.length) {
-			_studio.merge_groups = job.studio_meta.merge_groups.map(group => ({
-				id		: group.id,
-				tracks	: group.tracks.map(String)
+		const groups = _studio.getMeta(job);
+
+		if (hasStudioStarted(job) && groups.length) {
+			_studio.merge_groups = groups.map(group => ({
+				id			: group.id,
+				tracks		: group.tracks.map(String),
+				status		: group.status,
+				progress	: group.progress
 			}));
 
-			_studio.next_group_id = Math.max(..._studio.merge_groups.map(g => Number(g.id))) + 1;
+			_studio.next_group_id = -1
 		} 
 
 		// init as new
@@ -98,7 +106,7 @@ ARM.modal.jobs.details.studio = {
 					.append($('<span>').addClass('studio-track-duration').text(formatTrackLength(track.length, track.video_type))),
 				$('<button>', { type: 'button', 'aria-label': 'Remove track', title: 'Remove track' })
 					.addClass('studio-track-remove')
-					.addClass(safe_bool(job.studio_start) ? 'hidden' : '')
+					.addClass(hasStudioStarted(job) ? 'hidden' : '')
 					.append($('<i>').addClass('fa-solid fa-xmark'))
 					.on('click', onRemove)
 			);
@@ -111,14 +119,16 @@ ARM.modal.jobs.details.studio = {
 				const row = $('<div>').addClass('studio-group').attr('data-group-id', group.id);
 				const trackList = $('<div>').addClass('studio-group-tracks');
 
-
 				// header
 				const header = $('<div>').addClass('studio-group-header').append(
 					$('<span>').addClass('studio-group-title').text(
 						`${String(index + 1).padStart(2, '0')} · Merge group`
 					),
+					group.status ? $('<div>').addClass('studio-group-status')
+						.addClass(`status-${group.status.toLowerCase()}`)
+						.text(group.status) : '',
 					$('<button>').addClass('studio-group-delete')
-						.addClass(safe_bool(job.studio_start) ? 'hidden' : '')
+						.addClass(hasStudioStarted(job) ? 'hidden' : '')
 						.attr({ 
 							type	: 'button', 
 							title	: 'Delete group', 'aria-label': 'Delete group',
@@ -212,11 +222,15 @@ ARM.modal.jobs.details.studio = {
 		}
 
 		// in studio mode or received use input and finished
-		if (job_status === JobState.STUDIO || safe_bool(job.studio_start))
+		if (job_status === JobState.STUDIO || hasStudioStarted(job))
 		{
 			section.removeClass('hidden');
 			renderToolbar();
 			renderGroups();
+
+			// force init every tick when started, to refresh the list using stored meta
+			if (hasStudioStarted(job))
+				_studio.de_init()
 		}
 
 		// skipped or forgotten
@@ -225,7 +239,7 @@ ARM.modal.jobs.details.studio = {
 			// becuase job continues, and updates 'job.stop_time' again. 
 			// 'job.stop_time' is multi purpose
 			//if( safe_bool(job.config?.STUDIO_MODE) && getManualStudioTimeRemaining(job).expired){
-			if (job.rip_info.studio && !safe_bool(job.studio_start) &&
+			if (job.rip_info.studio && !hasStudioStarted(job) &&
     			JobStateGroup.STUDIO_EXPIRED.has(job.status)) 
 			{
 
@@ -268,13 +282,16 @@ ARM.modal.jobs.details.studio = {
 					studio_meta	: {
 						merge_groups: groups.map(group => ({
 							id			: group.id,
-							tracks		: group.tracks.map(String)
+							tracks		: group.tracks.map(String),
+							progress	: -1, // not monitored
+							status		: ""
 						}))
 					}
 				})
 			}).fail(() => {
 				console.log('Request failed');
 			});
+
 		}).appendTo(actions);
 	},
 };

@@ -1,6 +1,6 @@
 import { ARM } from '../modal.js';
 import { JobState, safe_bool } from '../../common.js';
-import { getJobIds, getActiveJob, renderTracks, renderJobStatusBadge, renderProgress, renderJobActions } from '../../jobs/job.js';
+import { getJobIds, getActiveJob, renderTracks, renderJobStatusBadge, renderProgress, renderJobActions, hasStudioStarted } from '../../jobs/job.js';
 import { formatTimestamp, formatTrackLength } from '../../time.js';
 
 
@@ -393,7 +393,7 @@ ARM.modal.jobs.details = {
 		}
 
 		// skip updates in studio input mode
-		if (!studioWaiting || safe_bool(job.studio_start)) {
+		if (!studioWaiting || hasStudioStarted(job)) {
 			_modal.studio.render(_modal.modal, _modal.studio);
 			renderTracks(job, _modal.modal);
 		}

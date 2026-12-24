@@ -15,6 +15,22 @@ from arm.models.job import Job, JobState
 from arm.models.track import Track, TrackState
 from arm.ripper.utils import notify
 
+def set_merge_group_status(job: Job, group: dict, status: str, progress: int) -> None:
+    studio_meta = dict(job.studio_meta or {})
+    groups = [dict(g) for g in studio_meta.get("merge_groups", [])]
+
+    for item in groups:
+        if item.get("id") == group.get("id"):
+            item["status"] = status
+            item["progress"] = progress
+            group.update(item)
+            break
+
+    studio_meta["merge_groups"] = groups
+
+    logging.debug(f"Merge group [{group.get('id')}]: status={status}, progress={progress}%")
+    utils.database_updater({"studio_meta": studio_meta}, job)
+
 def studio_wait(job : Job) -> bool:
     user_ready = False
     wait_time: int = 30
@@ -75,8 +91,7 @@ def create_merge_cmd(tracks: list[Track], src_path: str, temp_path: str) -> tupl
 
     return cmd, concat_file
 
-def run_merge_cmd(cmd: list[str], job: Job, track: Track, 
-                  total_duration: float, out_path: str, group_number: int, total_groups: int) -> None:
+def run_merge_cmd(cmd: list[str], job: Job, total_duration: float, group : dict) -> None:
     total_duration_us = int(total_duration * 1_000_000)
     last_progress = -1
 
@@ -93,12 +108,15 @@ def run_merge_cmd(cmd: list[str], job: Job, track: Track,
             try:
                 out_time_us = int(line.split("=", 1)[1])
                 percentage = max(0, min(100, (out_time_us / total_duration_us) * 100))
-
-                if int(percentage) != last_progress:
-                    job.operation_stage = f"Merging group ({group_number}/{total_groups})"
-                    job.operation_progress = int(percentage)
-                    db.session.commit()
-                    last_progress = int(percentage)
+                percentage = int(percentage)
+                
+                if percentage != last_progress:
+                    logging.info(f"Studio progress for group {group.get('id')}  {percentage}%")
+                    
+                    job.operation_stage = "Merging tracks using FFmpeg"
+                    job.operation_progress = percentage
+                    set_merge_group_status(job, group, "merging", percentage)
+                    last_progress = percentage
 
             except (ValueError, ZeroDivisionError):
                 pass
@@ -110,7 +128,7 @@ def run_merge_cmd(cmd: list[str], job: Job, track: Track,
     if process.returncode != 0:
         raise subprocess.CalledProcessError(process.returncode, cmd)
     
-def start_merge_group(job: Job, tracks: list[Track], src_path: str, 
+def start_merge_group(job: Job, tracks: list[Track], src_path: str, group: dict, 
                       group_number: int, total_groups: int) -> None:
     main_track = next((track for track in tracks if track.main_feature), tracks[0])
     main_file = os.path.join(src_path, main_track.filename)
@@ -122,10 +140,8 @@ def start_merge_group(job: Job, tracks: list[Track], src_path: str,
         total_duration = sum(float(track.length or 0) for track in tracks)
 
         logging.info(f"Merging {len(tracks)} tracks into {main_track.filename}")
-        job.operation_stage = "Merging"
-        db.session.commit()
-
-        run_merge_cmd(cmd, job, main_track, total_duration, temp_file, group_number, total_groups)
+         
+        run_merge_cmd(cmd, job, total_duration, group)
 
         # Replace mainfeature OR first track with merged output
         os.replace(temp_file, main_file)
@@ -142,6 +158,12 @@ def start_merge_group(job: Job, tracks: list[Track], src_path: str,
             track.status = TrackState.TRACK_MERGED
 
         db.session.commit()
+    except:
+        # error handling not implemented yet.
+        logging.exception(f"Failed to merge group [{group.get('id')}]")
+        set_merge_group_status(job, group, "fail", 0)
+    else:
+        set_merge_group_status(job, group, "merged", 100)
 
     finally:
         for path in (temp_file, concat_file):
@@ -162,11 +184,12 @@ def process_merge_groups(job: Job, src_path : str) -> None:
   
         if num_tracks <= 1:
             logging.info(f"Skip merge group [{group_id}], number of tracks to merge: {num_tracks}")
+            set_merge_group_status(job, group, "skipped", 0)
             continue
 
         logging.info(f"Processing merge group [{group_id}] with {num_tracks} tracks")
 
-        start_merge_group(job, group_tracks, src_path, group_number, len(groups))
+        start_merge_group(job, group_tracks, src_path, group, group_number, len(groups))
 
 def start_studio_mode(job : Job, rip_info : dict, logfile : str, src_path : str) -> None:
     if not rip_info["studio"]:
@@ -188,6 +211,13 @@ def start_studio_mode(job : Job, rip_info : dict, logfile : str, src_path : str)
         job.stop_time           = None
         job.operation_stage     = ""
         job.operation_progress  = 0
+
+        studio_meta = dict(job.studio_meta or {})
+        studio_meta["merge_groups"] = [
+            {**group, "status": "waiting", "progress": -1}
+            for group in studio_meta.get("merge_groups", [])
+        ]
+        job.studio_meta = studio_meta
         db.session.commit()
 
         # merge track feature
